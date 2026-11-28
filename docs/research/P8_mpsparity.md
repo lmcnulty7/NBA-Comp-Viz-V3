@@ -270,3 +270,157 @@ Any of these stops the run before a record is written. Each is retried at most t
   - the refusal of builds/r23 and of cached windows;
   - the device record checks;
   - the frame-set stop.
+
+## 11. Version 1.1 (2026-11-27; the design review of 1f14eaeb, GO WITH CHANGES, and the lead's choice (a); before any code)
+
+Where this section differs from sections 1 to 10, it rules. No number of this item has been seen. The only numbers
+below are the H check of 11.0, which reads stored sidecars of M8 and M6 and is not an outcome of this item.
+
+**11.0 Evidence: the clip fix changes the court path (read-only, no lock).**
+- tools/p8_mpsparity_hcheck.py; reports/research/p8_mpsparity_hcheck.json.
+- Method: M8's five gsw_bkn_2015 windows (s04 to s08_w00, 3,319 frames), compared in four pairs of the P8 workspace's
+  builds/. Per frame, a court grid every 2 ft is mapped into the 1280 by 720 image through each side's inverse H, and
+  the pixel gap is taken over the points on the frame. "Median" is the median of the per-frame medians.
+
+| pair | what differs | H identical | median px | p90 px | max px |
+| --- | --- | --- | --- | --- | --- |
+| A: m8_r23_mpsfix against e1m6_r23_detcpu | the clip fix and the detector device | 253 of 3,319 | 4.04 | 14.07 | 981.6 |
+| B: r23 (registered MPS) against m8_r23_mpsfix | the clip fix only | 253 of 3,319 | 4.03 | 13.94 | 368.7 |
+| C: r23 against e1m6_r23_detcpu | the detector device only | 3,319 of 3,319 | 0 | 0 | 0 |
+| D: m7_r23_mps_repeat against r23 | nothing (a repeat) | 2,264 of 2,264 | 0 | 0 | 0 |
+
+- **Reading:** the detector's device does not touch H (C), MPS repeats (D), and the whole-child clip fix changes the
+  court on about 92 percent of frames (B).
+- The likely path, not tested: NOT_MACOS14 also switches ops.clip_coords and the pose head's keypoint sigmoid, which
+  the court models use.
+- A dated correction note is added to P8_E1.md after M8's reading.
+
+**11.1 The lead's choice (self-decided): scope the fix to the detector.**
+- The candidate platform is:
+  - P8_DEVICE_DETECTOR=mps;
+  - P8_TRACKER_RESET_FIX=1;
+  - court and gate on "auto", as REFERENCE;
+  - P8_MPS_CLIP_FIX unset;
+  - a scoped patch in tools/p8_mpsparity.py. It sets ultralytics.utils.ops.NOT_MACOS14 and
+    ultralytics.nn.modules.head.NOT_MACOS14 to False only for the duration of each detect.tracker.PlayerTracker.update
+    call, the one call site of model.track. The previous values are restored after each call, on return and on any
+    exception.
+- So the detector's post-processing takes the out-of-place branch, and the court and gate keep the reference path.
+- The device record carries "clip_fix_scope": "PlayerTracker.update", never "clip_fix".
+- Options weighed: (b) the whole-child fix, licensing the fixed court too (a second platform change, needing its own
+  bounds on every H-fed row); (c) stop (it gives up a 3 times saving that (a) can still test).
+- This corrects sections 2 and 3: M8's fixed builds changed the court as well (11.0). The platform this item tests,
+  and could license, is the scoped one, with the court on the reference path.
+
+**11.2 The H gate before stage 1.** The smoke window (gsw_cha_2016_s05_w00) is built on the scoped platform. Its
+per-frame H must equal builds/r23's on every frame, with 0 frames differing (tools.p8_mpsparity_hcheck.window_h).
+Otherwise stage 1 does not run, and the result is reported as a design change.
+
+**11.3 Descriptives and fails, per window.**
+- Per window, the H counts and gaps against the reference side are added to section 5's box-level descriptives.
+- In stage 1 and stage 2, any frame whose H differs is a recorded **fail (court path)**: the platform was not the
+  scoped one.
+- A processed frame set that differs from the reference side's is a recorded **fail (frame set)**, not a stop.
+  Section 7's stop for it is withdrawn.
+
+**11.4 Bounds on every outcome (replaces section 6's stage 1 classes).**
+- **identical:** every rule window is byte-identical or score-identical, H identical on every frame, the same frame
+  sets, every row within bounds (section 5), and every repeat byte-identical.
+- **bounded:** the same, except that some windows are "different".
+- **fail:** any row out of bounds, a fail (court path), a fail (frame set), or a fail (not repeatable).
+
+**11.5 Repeats (replaces section 4's single repeat).** Three windows are built a second time into mpsparity_r23_repeat
+after stage 1's builds:
+- gsw_bkn_2015_s00_w00;
+- gsw_bkn_2015_s06_w00, M8's failing window, report only in the rule;
+- the first stage 1 window in sorted order classed "different", if there is one.
+
+Each must be byte-identical (compare_window) to its first build.
+
+**11.6 Stage 2's rule, the arm effect bounded directly (replaces section 6's stage 2 (i)).**
+- For every row of section 5, the paired arm-effect difference is DD = (MPS arm - MPS base) - (CPU arm - CPU base):
+  - MPS base: mpsparity_r23;
+  - MPS arm: mpsparity_iou055;
+  - CPU base: builds/r23, D202's rows;
+  - CPU arm: builds/nmsarm_iou055_pilot, rescored, which must equal reports/research/p8_nmsarm_pilot.json's arm rows on
+    every GATE_FIELD (else a stop).
+- Pooled over the 31 windows, with one 2,000-resample window bootstrap (seed 0) drawing the same windows for all four
+  sides.
+- **(i)** passes when every row's whole DD interval lies inside [-δ, +δ]; at δ, not 2δ.
+- **(ii)** is unchanged: D209's gate recomputed on the two MPS sides gives STOP. It is nearly automatic. D209's margins
+  (reports/research/p8_nmsarm_pilot_gate.json) are all larger than δ:
+  - P2's: the one-to-one change -0.0017 against KILL at 0, about 1.6δ;
+  - the mechanism flag's: missed -0.0065 against the 0.0038 ceiling;
+  - the duplicate guard's: 0.0036 against 0.005, about 3.6δ;
+  - P3 (unpowered) would need the one-to-one change to move by about 0.0019.
+
+  So (ii) can hardly fail when (i) passes, and the weight of stage 2 is on (i).
+- **The measured platform bound.** For each row, b = the larger of |lo| and |hi| of its DD interval.
+- **Platform-inconclusive (registered now, for every later exploratory MPS stage).** Each gate comparison of the
+  stage's decision rule is re-evaluated with its row's value moved to v - b and to v + b. If any comparison changes,
+  the outcome is "platform-inconclusive": the stage reruns on the reference platform before KILL or STOP is recorded.
+  A PASS never adopts from MPS in any case (section 6).
+
+**11.7 δ against the fixed gate thresholds (D209's gate, P8_nmsarm.md 14.4).**
+- KILL at 0 on one-to-one net error: δ 0.00105.
+- The mechanism ceiling 0.0038 on missed: δ 0.00071, about 0.19 of it.
+- DUP_MARGIN 0.005 on duplicates per in-frame player: δ 0.00038, about 0.08 of it.
+- P1 at 0 on missed: δ 0.00071.
+- P3 is relative (a projected half-width against 0.7 times the one-to-one change), so it is covered by 11.6's
+  re-evaluation, not by a fixed margin.
+- A pilot whose decision row sits within b of a threshold is the case 11.6 sends to CPU.
+
+**11.8 The licence, revised (replaces section 6's "What each outcome licenses").**
+- **The baseline:** the baseline of every exploratory MPS comparison is mpsparity_r23, on all 31 windows. The
+  byte-identical CPU exception is dropped, and no MPS side is ever paired with a CPU side.
+- **Platform check per stage:** each exploratory MPS stage first rebuilds one baseline window (gsw_bkn_2015_s00_w00) on
+  the scoped platform into its own folder, and requires byte identity with mpsparity_r23. The stage 1 record holds
+  platform.mac_ver(), the chip (sysctl machdep.cpu.brand_string) and the torch, ultralytics and opencv versions. Each
+  later stage checks them and stops on any mismatch.
+- **The CPU spot check (replaces section 6's).**
+  - Each exploratory MPS stage rebuilds on the reference platform the two windows that contribute most, in absolute
+    value, to its decision row's pooled change.
+  - For a ratio row, a window's contribution is (arm count - base count) over the stage's pooled denominator. For a
+    matched row, it is the window's own change.
+  - For each window, the CPU arm effect (the CPU rebuild against builds/r23) must lie within δ/2 of the MPS arm effect
+    in the same units. If it does not, the stage's result is not read, and the stage reruns on the reference platform.
+- **Covered windows:** the 31 named in section 4 (D209's pilot windows). An exploratory stage on any other window is not
+  covered.
+- **Covered arms:** arms on r23's weights that change the detector's post-processing (confidence, NMS, class filters),
+  tracker parameters without re-identification, or later steps.
+- **Excluded arms:** any arm that adds or changes a model on the detector device:
+  - new weights;
+  - re-identification (TRACKER_REID);
+  - image size;
+  - precision (half);
+  - a second detector.
+
+  New weights still need their own stage 1, as in section 6.
+- **Unchanged:** what stays on the reference platform (section 6) is unchanged.
+
+**11.9 Break-even and the smoke re-estimate.**
+- This item costs about 85 lock minutes (11.10).
+- A licensed exploratory pilot on the 31 windows costs about:
+  - the arm on MPS: 33 minutes;
+  - the platform-check window: 1 to 2 minutes;
+  - the two CPU spot-check windows: about 6 minutes;
+
+  so about 41 minutes, against about 86 on CPU. That saves about 45 minutes, so the item breaks even after about 2 to 3
+  MPS pilots, counting the reruns 11.6 may force.
+- The smoke measures the scoped platform's seconds per frame. If that rate puts the break-even above 4 pilots, stage 1
+  does not run, and the rate is reported.
+
+**11.10 Cost (replaces section 9's totals).**
+- Smoke, with the H gate: about 4 minutes.
+- Stage 1:
+  - 31 windows, about 33 minutes;
+  - three repeats, about 4;
+  - s06_w00, about 1;
+  - scoring and H, about 4;
+  - about 42 minutes, cap 63.
+- Stage 2:
+  - 31 windows, about 33 minutes;
+  - the CPU arm rescore, about 3;
+  - scoring, the DD bootstrap and the gate, about 5;
+  - about 41 minutes, cap 62.
+- Total about 87 lock minutes and 0 units, or about 46 if stage 2 does not run.
