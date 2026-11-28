@@ -30,13 +30,15 @@ def test_scoped_fix_sets_inside_and_restores_after():
         def update(self, x):
             seen.append([m.NOT_MACOS14 for m in mods])
             return x + 1
-    names = M.scoped_clip_fix(T, mods)
+    log = {"update_calls": 0, "flag_false_calls": 0, "restored_calls": 0}
+    names = M.scoped_clip_fix(T, mods, log)
     assert names == ["fake.ops.NOT_MACOS14", "fake.head.NOT_MACOS14"]
     assert [m.NOT_MACOS14 for m in mods] == [True, True]
     assert T().update(1) == 2 and seen == [[False, False]]
     assert [m.NOT_MACOS14 for m in mods] == [True, True]
     T().update(2)
     assert seen[-1] == [False, False] and [m.NOT_MACOS14 for m in mods] == [True, True]
+    assert log == {"update_calls": 2, "flag_false_calls": 2, "restored_calls": 2}
 
 
 def test_scoped_fix_restores_on_exception_and_keeps_prior_values():
@@ -47,10 +49,12 @@ def test_scoped_fix_restores_on_exception_and_keeps_prior_values():
         def update(self):
             assert [m.NOT_MACOS14 for m in mods] == [False, False]
             raise ValueError("boom")
-    M.scoped_clip_fix(T, mods)
+    log = {"update_calls": 0, "flag_false_calls": 0, "restored_calls": 0}
+    M.scoped_clip_fix(T, mods, log)
     with pytest.raises(ValueError):
         T().update()
     assert [m.NOT_MACOS14 for m in mods] == [True, False]
+    assert log == {"update_calls": 1, "flag_false_calls": 1, "restored_calls": 1}
 
 
 class _FakeModel:
@@ -75,7 +79,7 @@ def tracker_cls(monkeypatch):
 def test_scoped_fix_on_the_real_tracker_reaches_model_track(tracker_cls):
     mods = _mods()
     _FakeModel.mods_state = staticmethod(lambda: [m.NOT_MACOS14 for m in mods])
-    M.scoped_clip_fix(tracker_cls, mods)
+    M.scoped_clip_fix(tracker_cls, mods, {"update_calls": 0, "flag_false_calls": 0, "restored_calls": 0})
     t = tracker_cls(weights="w.pt", device="cpu")
     t.update(np.zeros((4, 4, 3), np.uint8), 0, 0.0)
     t.reset()
@@ -168,14 +172,52 @@ def test_inconclusive():
     assert M.inconclusive([(-0.0065, 0.0001, lambda v: -v > 0.0038), (-0.0017, 0.002, kill)])
 
 
-def test_spot_windows_and_spot_ok():
-    base = {"w1": _win(20), "w2": _win(20), "w3": _win(20)}
-    arm = {"w1": _win(19), "w2": _win(10), "w3": _win(16)}
-    assert M.spot_windows(base, arm, "missed") == ["w2", "w3"]
-    cpu = {"w1": _win(19), "w2": _win(10), "w3": _win(17)}
-    assert M.spot_ok(base, arm, cpu, "missed", "w2", 0.001)
-    assert not M.spot_ok(base, arm, cpu, "missed", "w3", 0.001)        # 1 miss over 300 is 0.0033 > 0.0005
-    assert M.spot_ok(base, arm, cpu, "missed", "w3", 0.01)
+def test_spot_windows_and_spot_ok_with_both_bases():
+    mps_base = {"w1": _win(20), "w2": _win(20), "w3": _win(20)}
+    mps_arm = {"w1": _win(19), "w2": _win(10), "w3": _win(16)}
+    assert M.spot_windows(mps_base, mps_arm, "missed") == ["w2", "w3"]
+    cpu_base = {"w1": _win(21), "w2": _win(22), "w3": _win(20)}       # the CPU base differs from the MPS base
+    cpu_arm = {"w1": _win(20), "w2": _win(12), "w3": _win(17)}        # same effect as MPS on w1, w2; one less on w3
+    assert M.spot_ok(cpu_base, mps_base, cpu_arm, mps_arm, "missed", "w2", 0.001)
+    assert not M.spot_ok(cpu_base, mps_base, cpu_arm, mps_arm, "missed", "w3", 0.001)   # 1 over 300 > δ/2
+    assert M.spot_ok(cpu_base, mps_base, cpu_arm, mps_arm, "missed", "w3", 0.01)
+    # comparing CPU arm against the MPS base would be wrong: on w2 that would read 12 - 20 = -8 against -10
+    assert not M.spot_ok(mps_base, mps_base, cpu_arm, mps_arm, "missed", "w2", 0.001)
+
+
+def test_spot_on_a_matched_row():
+    mps_base = {"w1": _win(20, err=1.0), "w2": _win(20, err=1.0)}
+    mps_arm = {"w1": _win(20, err=1.0), "w2": _win(20, err=1.3)}
+    assert M.spot_windows(mps_base, mps_arm, "position_p50_ft", k=1) == ["w2"]
+    cpu_base = {"w1": _win(20, err=2.0), "w2": _win(20, err=2.0)}
+    cpu_arm = {"w1": _win(20, err=2.0), "w2": _win(20, err=2.3)}
+    assert M.spot_ok(cpu_base, mps_base, cpu_arm, mps_arm, "position_p50_ft", "w2", 0.01)
+    cpu_arm["w2"] = _win(20, err=2.0)
+    assert not M.spot_ok(cpu_base, mps_base, cpu_arm, mps_arm, "position_p50_ft", "w2", 0.01)
+
+
+def test_third_repeat_never_duplicates_the_fixed_ones():
+    rule = ["gsw_bkn_2015_s00_w00", "gsw_bkn_2015_s00_w04", "gsw_bkn_2015_s01_w00", "gsw_cha_2016_s00_w00"]
+    ws = {"gsw_bkn_2015_s00_w00": {"class": "different"}, "gsw_bkn_2015_s00_w04": {"class": "byte-identical"},
+          "gsw_bkn_2015_s01_w00": {"class": "score-identical"}, "gsw_cha_2016_s00_w00": {"class": "different"},
+          M.EXTRA: {"class": "different"}}
+    assert M.third_repeat(ws, rule) == ["gsw_bkn_2015_s01_w00"]
+    ws["gsw_bkn_2015_s01_w00"] = {"class": "byte-identical"}
+    assert M.third_repeat(ws, rule) == ["gsw_cha_2016_s00_w00"]
+    assert M.third_repeat({s: {"class": "byte-identical"} for s in rule}, rule) == []
+
+
+def test_collapse_counts_and_fix_problems():
+    side = {"frames": [{"boxes": [{"bbox": [720.2, 100, 720.6, 300]}, {"bbox": [100, 100, 150, 300]}]},
+                       {"boxes": [{"bbox": [500, 100, 500.5, 300]}]}]}
+    c = M.collapse_counts(side)
+    assert c == {"boxes": 3, "zero_width_at_720": 1}
+    ok = {"update_calls": 5, "flag_false_calls": 5, "restored_calls": 5}
+    assert M.fix_problems(ok, {"boxes": 3, "zero_width_at_720": 0}) == []
+    assert M.fix_problems(ok, c)
+    assert M.fix_problems(None, {"boxes": 0, "zero_width_at_720": 0})
+    assert M.fix_problems({"update_calls": 0, "flag_false_calls": 0, "restored_calls": 0}, {"zero_width_at_720": 0})
+    assert M.fix_problems({"update_calls": 5, "flag_false_calls": 4, "restored_calls": 5}, {"zero_width_at_720": 0})
 
 
 def test_break_even():

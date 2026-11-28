@@ -65,9 +65,15 @@ def flag_modules() -> list:
     return [ops, head]
 
 
-def scoped_clip_fix(tracker_cls=None, mods=None) -> list:
+SCOPED_LOG = {"update_calls": 0, "flag_false_calls": 0, "restored_calls": 0}
+
+
+def scoped_clip_fix(tracker_cls=None, mods=None, log=None) -> list:
     """11.1: wrap PlayerTracker.update so the named modules' NOT_MACOS14 is False during the call only; the previous
-    values come back after every call, on return and on any exception -> the names set."""
+    values come back after every call, on return and on any exception -> the names set. 12.4: every call is counted in
+    log (SCOPED_LOG by default): calls, calls during which every flag was False, calls after which every flag was
+    restored."""
+    log = SCOPED_LOG if log is None else log
     if tracker_cls is None:
         import detect.tracker as DT
         tracker_cls = DT.PlayerTracker
@@ -76,13 +82,16 @@ def scoped_clip_fix(tracker_cls=None, mods=None) -> list:
 
     def scoped_update(self, *a, **k):
         saved = [(m, m.NOT_MACOS14) for m in mods]
+        log["update_calls"] += 1
         try:
             for m in mods:
                 m.NOT_MACOS14 = False
+            log["flag_false_calls"] += all(m.NOT_MACOS14 is False for m in mods)
             return update(self, *a, **k)
         finally:
             for m, v in saved:
                 m.NOT_MACOS14 = v
+            log["restored_calls"] += all(m.NOT_MACOS14 == v for m, v in saved)
     tracker_cls.update = scoped_update
     return [f"{m.__name__}.NOT_MACOS14" for m in mods]
 
@@ -107,6 +116,37 @@ def within(row: str, change, interval, delta: float, factor: float = 2.0) -> boo
     if row == "coverage":
         return change == 0 and interval[0] == 0 and interval[1] == 0
     return abs(change) <= delta and -factor * delta <= interval[0] and interval[1] <= factor * delta
+
+
+def collapse_counts(side: dict) -> dict:
+    """12.4: M7b's signature (P8_E1.md M7b; tools/p8_device_parity.collapse_counts): zero-width boxes at x = 720."""
+    c = {"boxes": 0, "zero_width_at_720": 0}
+    for r in side["frames"]:
+        for b in r["boxes"]:
+            x1, _, x2, _ = b["bbox"]
+            c["boxes"] += 1
+            c["zero_width_at_720"] += (x2 - x1) < 1 and abs(x1 - 720) < 1
+    return c
+
+
+def fix_problems(scoped: dict | None, collapse: dict) -> list:
+    """12.4: the detector got the scoped fix: the side file exists, every update call ran with the flag False and was
+    restored, and no box carries M7b's signature."""
+    bad = []
+    if not scoped or scoped.get("update_calls", 0) <= 0:
+        bad.append("no scoped update calls logged")
+    elif not (scoped["flag_false_calls"] == scoped["restored_calls"] == scoped["update_calls"]):
+        bad.append(f"scoped log {scoped}")
+    if collapse["zero_width_at_720"] > 0:
+        bad.append(f"{collapse['zero_width_at_720']} boxes carry the M7 collapse signature")
+    return bad
+
+
+def third_repeat(windows: dict, rule: list) -> list:
+    """12.1: the first rule window, in sorted order and outside REPEAT_FIXED, whose outputs are not all byte-identical
+    (class "different" or "score-identical")."""
+    return [s for s in sorted(rule) if s not in REPEAT_FIXED and s != EXTRA
+            and (windows.get(s) or {}).get("class") in ("different", "score-identical")][:1]
 
 
 def window_class(byte_identical: dict, fields_differing: list) -> str:
@@ -209,18 +249,34 @@ def inconclusive(comparisons: list) -> bool:
     return False
 
 
-def spot_windows(base: dict, arm: dict, row: str, k: int = 2) -> list:
-    """11.8: the k windows contributing most, in absolute value, to a ratio row's pooled change (window -> record)."""
-    den = sum(_ratio(base[s], row)[1] for s in base)
-    contrib = {s: (_ratio(arm[s], row)[0] - _ratio(base[s], row)[0]) / den for s in base}
-    return sorted(contrib, key=lambda s: (-abs(contrib[s]), s))[:k]
+def _effect(base: dict, arm: dict, row: str, window: str, den: float) -> float:
+    """One window's arm effect in the row's units: for a ratio row, (arm count - base count) over the stage's pooled
+    denominator; for a matched row, the window's own change (tools.p8_e1_score.diffs on that window alone)."""
+    if row in MATCHED:
+        from tools.p8_e1_score import diffs
+        v = diffs([{"r23": base[window], "new": arm[window]}])[MATCHED[row]]
+        return 0.0 if v is None else float(v)
+    return (_ratio(arm[window], row)[0] - _ratio(base[window], row)[0]) / den
 
 
-def spot_ok(base: dict, arm_mps: dict, arm_cpu: dict, row: str, window: str, delta: float) -> bool:
-    """11.8: the CPU arm effect on one window within δ/2 of the MPS arm effect, in pooled-contribution units."""
-    den = sum(_ratio(base[s], row)[1] for s in base)
-    e_m = (_ratio(arm_mps[window], row)[0] - _ratio(base[window], row)[0]) / den
-    e_c = (_ratio(arm_cpu[window], row)[0] - _ratio(base[window], row)[0]) / den
+def _den(base: dict, row: str) -> float:
+    return 1.0 if row in MATCHED else float(sum(_ratio(base[s], row)[1] for s in base))
+
+
+def spot_windows(mps_base: dict, mps_arm: dict, row: str, k: int = 2) -> list:
+    """11.8: the k windows whose MPS arm effect is largest in absolute value (window -> record dicts)."""
+    den = _den(mps_base, row)
+    eff = {s: _effect(mps_base, mps_arm, row, s, den) for s in mps_base}
+    return sorted(eff, key=lambda s: (-abs(eff[s]), s))[:k]
+
+
+def spot_ok(cpu_base: dict, mps_base: dict, cpu_arm: dict, mps_arm: dict, row: str, window: str,
+            delta: float) -> bool:
+    """11.8 with 12.3: the CPU arm effect (CPU arm against the CPU base) on one window within δ/2 of the MPS arm effect
+    (MPS arm against the MPS base), both in the units of the MPS stage's pooled denominator."""
+    den = _den(mps_base, row)
+    e_m = _effect(mps_base, mps_arm, row, window, den)
+    e_c = _effect(cpu_base, cpu_arm, row, window, den)
     return abs(e_m - e_c) <= delta / 2.0
 
 
@@ -345,8 +401,7 @@ def stage_windows(stage: str, d202: dict, head: str) -> list:
         return rule_windows(d202) + [EXTRA]
     if stage == "repeat":
         sc = _read(rec_path("stage1", "_scores"))
-        diff = [s for s in sorted(sc["windows"]) if s != EXTRA and sc["windows"][s].get("class") == "different"]
-        return list(REPEAT_FIXED) + diff[:1]
+        return list(REPEAT_FIXED) + third_repeat(sc["windows"], [s for s in sc["windows"] if s != EXTRA])
     if stage == "stage2":
         return rule_windows(d202)
     raise SystemExit(f"{WHO}: unknown stage {stage}")
@@ -406,7 +461,12 @@ def child(argv: list) -> int:
     start_reset_log(config.TRACKING_DIR / f"{stem}_resetfix.json")
     script = Path(config.PROJECT_ROOT) / BUILD_SCRIPT
     sys.argv = [str(script), *argv[1:]]
-    runpy.run_path(str(script), run_name="__main__")
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    finally:                                  # 12.4: the scoped calls, moved next to the outputs with the other files
+        part = config.TRACKING_DIR / f"{stem}_scoped.json.part"
+        part.write_text(json.dumps(dict(SCOPED_LOG)))
+        os.replace(part, config.TRACKING_DIR / f"{stem}_scoped.json")
     return 0
 
 
@@ -422,10 +482,13 @@ class _Proxy:
 
 
 # ── commands (frozen CV python, inside the lock) ───────────────────────────────────────────────────────────────────
-def watched(r: dict) -> dict:
+def watched(r: dict, stage: str = "") -> dict:
     from tools import p8_rebaseline as RB
-    return {k: RB.manifest(r[k], ("labels", "label_build", "truth_accept", "cache")) for k in ("ref", "ms")} | \
+    out = {k: RB.manifest(r[k], ("labels", "label_build", "truth_accept", "cache")) for k in ("ref", "ms")} | \
         {"builds_r23": RB.manifest(r["ref"], ("builds/r23",)), "builds_cpu_arm": RB.manifest(r["ref"], (f"builds/{CPU_ARM}",))}
+    if stage in ("repeat", "stage2"):         # 12.5
+        out["builds_mpsparity_r23"] = RB.manifest(r["ref"], (f"builds/{FOLDERS['stage1']}",))
+    return out
 
 
 def _build_into(P, r, todo: list, out: Path, iou, est: float, res: dict) -> None:
@@ -454,13 +517,16 @@ def _build_into(P, r, todo: list, out: Path, iou, est: float, res: dict) -> None
         if rr.get("cached"):
             raise SystemExit(f"{WHO}: {s} came back cached; refused")
         bad = record_problems(_read(out / f"{s}_device.json"), _read(out / f"{s}_detector.json"), iou)
-        why_src = arm_source_problem(_read(out / f"{s}_frames.json") or {}, s, r["ref"], r["ws"])
+        side = _read(out / f"{s}_frames.json") or {"frames": []}
+        why_src = arm_source_problem(side, s, r["ref"], r["ws"])
         if why_src:
             bad.append(why_src)
+        scoped, collapse = _read(out / f"{s}_scoped.json"), collapse_counts(side)
+        bad += fix_problems(scoped, collapse)            # 12.4: the detector got the fix
         if rr.get("empty") or bad:
             raise SystemExit(f"{WHO}: {s}: {bad or 'every frame gate-rejected'}")
         res["windows"][s] = {"attempts": attempt, "seconds": round(time.time() - t0, 1),
-                             "frames": len(_read(out / f"{s}_frames.json")["frames"])}
+                             "frames": len(side["frames"]), "scoped": scoped, "collapse": collapse}
 
 
 def cmd_build(args) -> dict:
@@ -474,7 +540,7 @@ def cmd_build(args) -> dict:
     why = stage_problems(stage, head)
     if why:
         raise SystemExit(f"{WHO}: stage {stage} may not build: {why}")
-    before = watched(r)
+    before = watched(r, stage)
     todo = allowed(stage_windows(stage, d202, head))
     for k in ("P8_DEVICE", "P8_DEVICE_COURT", "P8_DEVICE_GATE", "P8_MPS_CLIP_FIX", "TRACKER_REID", IOU_ENV):
         os.environ.pop(k, None)
@@ -505,7 +571,7 @@ def cmd_build(args) -> dict:
     res["estimate_s"] = round(est)
     _build_into(P, r, todo, P["builds"] / folder(stage), STAGE_IOU[stage], est, res)
     res["seconds"] = round(time.time() - t0, 1)
-    if watched(r) != before:
+    if watched(r, stage) != before:
         raise SystemExit(f"{WHO}: a watched folder changed during the build; nothing is recorded")
     d = r["ref"] / "mpsparity"
     d.mkdir(exist_ok=True)
@@ -570,7 +636,7 @@ def cmd_score(args) -> dict:
     todo = allowed(stage_windows(stage, d202, head))
     if sorted(build["windows"]) != sorted(todo):
         raise SystemExit(f"{WHO}: the build record's windows are not the stage's")
-    before = watched(r)
+    before = watched(r, stage)
     t0 = time.time()
     P = F.install_paths()
     comp, mine = P["builds"] / "r23", P["builds"] / folder(stage)
@@ -601,7 +667,7 @@ def cmd_score(args) -> dict:
             cw = compare_window(P["builds"] / folder("stage1"), mine, s)
             out["windows"][s] = {"byte_identical": cw["byte_identical"], "repeat_ok": all(cw["byte_identical"].values())}
         out["seconds"] = round(time.time() - t0, 1)
-        if watched(r) != before:
+        if watched(r, stage) != before:
             raise SystemExit(f"{WHO}: a watched folder changed during scoring; nothing is recorded")
         _write(rec_path("repeat", "_scores"), out)
         print(json.dumps({"stage": stage, "repeats_ok": all(v["repeat_ok"] for v in out["windows"].values())}))
@@ -643,7 +709,8 @@ def cmd_score(args) -> dict:
             platform_stop(s, dev)
             ref_dir = comp if stage != "stage2" else P["builds"] / CPU_ARM
             side_r, side_m = _read(ref_dir / f"{s}_frames.json"), _read(mine / f"{s}_frames.json")
-            rec = {"platform": dev.get("platform"), "h": window_h(side_m, side_r), "boxes": window_match(side_m, side_r)}
+            rec = {"platform": dev.get("platform"), "h": window_h(side_m, side_r), "boxes": window_match(side_m, side_r),
+                   "scoped": _read(mine / f"{s}_scoped.json"), "collapse": collapse_counts(side_m)}
             rec["frames_same"] = [int(x["frame"]) for x in side_r["frames"]] == [int(x["frame"]) for x in side_m["frames"]]
             rec["h_ok"] = rec["h"]["frames_differing"] == 0 and rec["h"]["one_side_null"] == 0
             cw = compare_window(ref_dir, mine, s)
@@ -685,7 +752,7 @@ def cmd_score(args) -> dict:
                 rec["class"] = window_class(cw["byte_identical"], rec["fields_differing"])
             out["windows"][s] = rec
     out["seconds"] = round(time.time() - t0, 1)
-    if watched(r) != before:
+    if watched(r, stage) != before:
         raise SystemExit(f"{WHO}: a watched folder changed during scoring; nothing is recorded")
     if stage == "smoke":                      # 11.2 and 11.9: the H gate, the records and the rate
         v = out["windows"][SMOKE]
@@ -724,7 +791,7 @@ def cmd_report(args) -> dict:
         raise SystemExit(f"{WHO}: the scored windows are not the 31 rule windows")
     out = {"what": f"docs/research/P8_mpsparity.md v1.1, {stage}; report only", "head": head, "deltas": dlt}
     frames_ok = {s: ws[s]["frames_same"] for s in rule}
-    h_ok = {s: ws[s]["h_ok"] for s in rule}
+    h_ok = {s: ws[s]["h_ok"] for s in rule + ([EXTRA] if EXTRA in ws else [])}     # 12.2: EXTRA counts here
     out["classes"] = {s: ws[s]["class"] for s in ws}
     out["descriptives"] = {s: {"h": ws[s]["h"], "boxes": ws[s]["boxes"], "byte_identical": ws[s]["byte_identical"]}
                            for s in ws}

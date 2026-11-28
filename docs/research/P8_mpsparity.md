@@ -424,3 +424,49 @@ Each must be byte-identical (compare_window) to its first build.
   - scoring, the DD bootstrap and the gate, about 5;
   - about 41 minutes, cap 62.
 - Total about 87 lock minutes and 0 units, or about 46 if stage 2 does not run.
+
+## 12. Version 1.2 (2026-11-27; the code check of e4efe5e9, GO WITH CHANGES; before any build)
+
+Where this section differs from sections 1 to 11, it rules. No number of this item has been seen.
+
+**12.1 The third repeat (replaces 11.5's third window).** The first rule window in sorted order, outside REPEAT_FIXED,
+whose outputs are not all byte-identical (class "different" or "score-identical"). So it cannot duplicate s00_w00.
+There is none if every other rule window is byte-identical. Code: tools.p8_mpsparity.third_repeat.
+
+**12.2 EXTRA in the court-path fail.** gsw_bkn_2015_s06_w00 stays outside the rows. But an H difference on it is a
+fail (court path), like one on a rule window.
+
+**12.3 The spot check uses both bases.** For the spot check of 11.8:
+- the MPS arm effect is the MPS arm against the MPS base;
+- the CPU arm effect is the CPU rebuild against the CPU base (builds/r23);
+- both are in the units of the MPS stage's pooled denominator (ratio rows) or the window's own change (matched rows).
+
+The windows are chosen by the MPS arm effect. Matched rows are implemented, not dropped.
+
+**12.4 Proof the detector got the fix.** Each build child writes <window>_scoped.json, moved next to the outputs with
+the other files. It holds the number of PlayerTracker.update calls, the calls during which both flags were False, and
+the calls after which both flags were restored.
+- Every window built by this item (smoke, stage 1, repeats, stage 2 and its check window) must log at least one call,
+  with all three counts equal.
+- Every window must hold no box with M7b's signature: zero width (x2 - x1 under 1 px) at x = 720 (x1 within 1 px),
+  P8_E1.md M7b.
+- Otherwise the build stops before its record is written. The signature count is a lower bound on the fault (M7b), so
+  the flag log is the main proof and the count a second one.
+
+**12.5 Watched folders.** During the repeat and stage 2, builds/mpsparity_r23 is watched with the other folders. Any
+change stops the run.
+
+**12.6 Writes and cost (replaces section 9's write list; corrects 11.9).**
+- **Records in reports/research/:**
+  - p8_mpsparity_hcheck.json (11.0);
+  - p8_mpsparity_smoke.json;
+  - p8_mpsparity_stage1_scores.json and p8_mpsparity_stage1.json;
+  - p8_mpsparity_repeat_scores.json;
+  - p8_mpsparity_stage2_scores.json and p8_mpsparity_stage2.json;
+  - each checked with find_private.
+- **In the reference root:**
+  - mpsparity/build__<stage>.json for smoke, stage1, repeat and stage2;
+  - the build folders mpsparity_smoke, mpsparity_r23, mpsparity_r23_repeat, mpsparity_iou055 and
+    mpsparity_check_stage2, with each window's device, detector, resetfix and scoped side files.
+- Nothing else is written.
+- 11.9's "about 85 lock minutes" should read about 87, as in 11.10 and tools.p8_mpsparity.ITEM_MIN.
