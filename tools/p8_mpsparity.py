@@ -43,7 +43,7 @@ STAGE_IOU = {"smoke": None, "stage1": None, "repeat": None, "stage2": ARM_IOU, "
 N_RULE = 31
 SEC_PER_FRAME = 0.18
 CAP_FACTOR = 1.5
-SCORE_EST_S = {"smoke": 60, "stage1": 240, "repeat": 60, "stage2": 480}
+SCORE_EST_S = {"smoke": 120, "stage1": 240, "repeat": 60, "stage2": 480}
 BOOT_N, BOOT_SEED = 2000, 0
 CPU_PILOT_S, MPS_EXTRA_MIN, BREAK_EVEN_MAX = 5131.0, 8.0, 4.0   # 11.9
 ITEM_MIN = 87.0
@@ -579,9 +579,25 @@ def cmd_score(args) -> dict:
     def cap():
         if time.time() - t0 > CAP_FACTOR * SCORE_EST_S[stage]:
             raise SystemExit(f"{WHO}: scoring {stage} passed {CAP_FACTOR} times its estimate; stopped for re-estimate")
+    # 11.8: every window's platform equals the smoke's (stage 1 and its repeats) or stage 1's (stage 2)
+    ref_platform = None
+    if stage in ("stage1", "repeat"):
+        ref_platform = (_read(P["builds"] / folder("smoke") / f"{SMOKE}_device.json") or {}).get("platform")
+    elif stage == "stage2":
+        ref_platform = (_read(P["builds"] / folder("stage1") / f"{CHECK_WINDOW}_device.json") or {}).get("platform")
+
+    def platform_stop(s, dev):
+        mis = platform_mismatch((dev or {}).get("platform"), ref_platform) if stage != "smoke" else []
+        if mis:
+            raise SystemExit(f"{WHO}: {s}: the platform differs from the earlier stage's in {mis}")
     if stage == "repeat":                     # 11.5: byte identity of each repeat with its first build
         for s in todo:
             cap()
+            dev = _read(mine / f"{s}_device.json")
+            bad = record_problems(dev, _read(mine / f"{s}_detector.json"), None)
+            if bad:
+                raise SystemExit(f"{WHO}: {s}: {bad}")
+            platform_stop(s, dev)
             cw = compare_window(P["builds"] / folder("stage1"), mine, s)
             out["windows"][s] = {"byte_identical": cw["byte_identical"], "repeat_ok": all(cw["byte_identical"].values())}
         out["seconds"] = round(time.time() - t0, 1)
@@ -624,6 +640,7 @@ def cmd_score(args) -> dict:
             bad = record_problems(dev, _read(mine / f"{s}_detector.json"), STAGE_IOU[stage])
             if bad:
                 raise SystemExit(f"{WHO}: {s}: {bad}")
+            platform_stop(s, dev)
             ref_dir = comp if stage != "stage2" else P["builds"] / CPU_ARM
             side_r, side_m = _read(ref_dir / f"{s}_frames.json"), _read(mine / f"{s}_frames.json")
             rec = {"platform": dev.get("platform"), "h": window_h(side_m, side_r), "boxes": window_match(side_m, side_r)}
