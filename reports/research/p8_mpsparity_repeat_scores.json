@@ -1,0 +1,31 @@
+{
+ "stage": "repeat",
+ "head": "b0077ee9d768a58a2fb4dab13e9e9e1fa6aec354",
+ "windows": {
+  "gsw_bkn_2015_s00_w00": {
+   "byte_identical": {
+    "trajectories": true,
+    "identity": true,
+    "frames": true
+   },
+   "repeat_ok": true
+  },
+  "gsw_bkn_2015_s06_w00": {
+   "byte_identical": {
+    "trajectories": true,
+    "identity": true,
+    "frames": true
+   },
+   "repeat_ok": true
+  },
+  "gsw_bkn_2015_s00_w04": {
+   "byte_identical": {
+    "trajectories": true,
+    "identity": true,
+    "frames": true
+   },
+   "repeat_ok": true
+  }
+ },
+ "seconds": 1.2
+}

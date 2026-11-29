@@ -1,0 +1,274 @@
+{
+ "what": "docs/research/P8_mpsparity.md section 0 (version 1.1): per-frame court H of stored sidecars, M8's five gsw_bkn_2015 windows; report only, read-only",
+ "frame_px": [
+  1280,
+  720
+ ],
+ "court_grid_ft": 2.0,
+ "pairs": {
+  "A_m8fix_vs_m6detcpu": {
+   "a": "m8_r23_mpsfix",
+   "b": "e1m6_r23_detcpu",
+   "differs": "the clip fix and the detector device",
+   "windows": {
+    "gsw_bkn_2015_s04_w00": {
+     "frames_a": 1102,
+     "frames_b": 1102,
+     "frames_common": 1102,
+     "H_identical": 93,
+     "frames_differing": 1009,
+     "one_side_null": 0,
+     "median_px": 4.203,
+     "p90_px": 11.904,
+     "max_px": 368.67
+    },
+    "gsw_bkn_2015_s05_w00": {
+     "frames_a": 726,
+     "frames_b": 726,
+     "frames_common": 726,
+     "H_identical": 88,
+     "frames_differing": 638,
+     "one_side_null": 0,
+     "median_px": 3.994,
+     "p90_px": 14.093,
+     "max_px": 245.51
+    },
+    "gsw_bkn_2015_s06_w00": {
+     "frames_a": 436,
+     "frames_b": 436,
+     "frames_common": 436,
+     "H_identical": 27,
+     "frames_differing": 409,
+     "one_side_null": 0,
+     "median_px": 4.673,
+     "p90_px": 18.122,
+     "max_px": 197.32
+    },
+    "gsw_bkn_2015_s07_w00": {
+     "frames_a": 910,
+     "frames_b": 910,
+     "frames_common": 910,
+     "H_identical": 45,
+     "frames_differing": 865,
+     "one_side_null": 0,
+     "median_px": 3.671,
+     "p90_px": 13.799,
+     "max_px": 981.55
+    },
+    "gsw_bkn_2015_s08_w00": {
+     "frames_a": 145,
+     "frames_b": 145,
+     "frames_common": 145,
+     "H_identical": 0,
+     "frames_differing": 145,
+     "one_side_null": 0,
+     "median_px": 3.963,
+     "p90_px": 14.723,
+     "max_px": 113.56
+    }
+   },
+   "pooled": {
+    "frames_common": 3319,
+    "H_identical": 253,
+    "frames_differing": 3066,
+    "one_side_null": 0,
+    "median_px": 4.035,
+    "p90_px": 14.066,
+    "max_px": 981.55
+   }
+  },
+  "B_registered_vs_m8fix": {
+   "a": "r23",
+   "b": "m8_r23_mpsfix",
+   "differs": "the clip fix only (detector, court and gate on MPS both)",
+   "windows": {
+    "gsw_bkn_2015_s04_w00": {
+     "frames_a": 1102,
+     "frames_b": 1102,
+     "frames_common": 1102,
+     "H_identical": 93,
+     "frames_differing": 1009,
+     "one_side_null": 0,
+     "median_px": 4.174,
+     "p90_px": 11.897,
+     "max_px": 368.67
+    },
+    "gsw_bkn_2015_s05_w00": {
+     "frames_a": 726,
+     "frames_b": 726,
+     "frames_common": 726,
+     "H_identical": 88,
+     "frames_differing": 638,
+     "one_side_null": 0,
+     "median_px": 3.948,
+     "p90_px": 14.072,
+     "max_px": 350.86
+    },
+    "gsw_bkn_2015_s06_w00": {
+     "frames_a": 436,
+     "frames_b": 436,
+     "frames_common": 436,
+     "H_identical": 27,
+     "frames_differing": 409,
+     "one_side_null": 0,
+     "median_px": 4.66,
+     "p90_px": 18.381,
+     "max_px": 287.06
+    },
+    "gsw_bkn_2015_s07_w00": {
+     "frames_a": 910,
+     "frames_b": 910,
+     "frames_common": 910,
+     "H_identical": 45,
+     "frames_differing": 865,
+     "one_side_null": 0,
+     "median_px": 3.587,
+     "p90_px": 14.258,
+     "max_px": 356.98
+    },
+    "gsw_bkn_2015_s08_w00": {
+     "frames_a": 145,
+     "frames_b": 145,
+     "frames_common": 145,
+     "H_identical": 0,
+     "frames_differing": 145,
+     "one_side_null": 0,
+     "median_px": 3.974,
+     "p90_px": 14.736,
+     "max_px": 118.66
+    }
+   },
+   "pooled": {
+    "frames_common": 3319,
+    "H_identical": 253,
+    "frames_differing": 3066,
+    "one_side_null": 0,
+    "median_px": 4.03,
+    "p90_px": 13.943,
+    "max_px": 368.67
+   }
+  },
+  "C_registered_vs_m6detcpu": {
+   "a": "r23",
+   "b": "e1m6_r23_detcpu",
+   "differs": "the detector device only (no clip fix either side)",
+   "windows": {
+    "gsw_bkn_2015_s04_w00": {
+     "frames_a": 1102,
+     "frames_b": 1102,
+     "frames_common": 1102,
+     "H_identical": 1102,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s05_w00": {
+     "frames_a": 726,
+     "frames_b": 726,
+     "frames_common": 726,
+     "H_identical": 726,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s06_w00": {
+     "frames_a": 436,
+     "frames_b": 436,
+     "frames_common": 436,
+     "H_identical": 436,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s07_w00": {
+     "frames_a": 910,
+     "frames_b": 910,
+     "frames_common": 910,
+     "H_identical": 910,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s08_w00": {
+     "frames_a": 145,
+     "frames_b": 145,
+     "frames_common": 145,
+     "H_identical": 145,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    }
+   },
+   "pooled": {
+    "frames_common": 3319,
+    "H_identical": 3319,
+    "frames_differing": 0,
+    "one_side_null": 0,
+    "median_px": 0.0,
+    "p90_px": 0.0,
+    "max_px": 0.0
+   }
+  },
+  "D_m7repeat_vs_registered": {
+   "a": "m7_r23_mps_repeat",
+   "b": "r23",
+   "differs": "nothing (an MPS repeat)",
+   "windows": {
+    "gsw_bkn_2015_s04_w00": {
+     "frames_a": 1102,
+     "frames_b": 1102,
+     "frames_common": 1102,
+     "H_identical": 1102,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s05_w00": {
+     "frames_a": 726,
+     "frames_b": 726,
+     "frames_common": 726,
+     "H_identical": 726,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s06_w00": {
+     "frames_a": 436,
+     "frames_b": 436,
+     "frames_common": 436,
+     "H_identical": 436,
+     "frames_differing": 0,
+     "one_side_null": 0,
+     "median_px": 0.0,
+     "p90_px": 0.0,
+     "max_px": 0.0
+    },
+    "gsw_bkn_2015_s07_w00": null,
+    "gsw_bkn_2015_s08_w00": null
+   },
+   "pooled": {
+    "frames_common": 2264,
+    "H_identical": 2264,
+    "frames_differing": 0,
+    "one_side_null": 0,
+    "median_px": 0.0,
+    "p90_px": 0.0,
+    "max_px": 0.0
+   }
+  }
+ }
+}
