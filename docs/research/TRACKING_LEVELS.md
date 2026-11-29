@@ -71,8 +71,8 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
 3. Court output against camera truth: done (D181), no change; court device stays as in D175.
 4. Colab as a build helper: only through a tested split route (detector on CUDA, court on the reference device),
    since CUDA matches neither Mac build (D179). Transfers go through Google Drive (D177).
-5. Widen the fixed-MPS parity check (P8_MPS_CLIP_FIX, D174 (5)) to more windows and games: a 3x cost saver for
-   exploratory builds if it passes a new registered rule.
+5. Fixed-MPS parity: passed on the 31 pilot windows with the fix scoped to the detector (D218); exploratory builds may
+   use it under its licence. Wider windows or games need their own stage 1.
 6. Level 2 error analysis by cause on development games, then the near-camera bias correction (Mac).
 7. Footage at low cost, continuously; NUST-NBA181 waits on Lucien's email (D163 (3)).
 8. Level 4 watch, weekly.
