@@ -470,3 +470,136 @@ change stops the run.
     mpsparity_check_stage2, with each window's device, detector, resetfix and scoped side files.
 - Nothing else is written.
 - 11.9's "about 85 lock minutes" should read about 87, as in 11.10 and tools.p8_mpsparity.ITEM_MIN.
+
+## 13. Result (2026-11-27 local; run at b0077ee9; records in reports/research/p8_mpsparity_*.json)
+
+Report only. Stage 1 is **bounded** and stage 2 **passes**, both by the registered rules (11.4, 11.6). Nothing is
+adopted. The licence below is for exploratory builds only, as 11.8 and 12.3 set it.
+
+**13.1 Run and cost.** Times are from the heavy-job lines of the reference root's logs/mpsparity.log.
+- The fast suite under the lock: 2,776 passed, 7 skipped, 65 deselected.
+- Smoke: build 194 s, score 47 s.
+- Stage 1:
+  - build 2,016 s (1,973.8 s building 11,359 frames, 0.174 s a frame);
+  - score 93 s;
+  - repeat build 203 s;
+  - repeat score 42 s.
+- Stage 2:
+  - build 2,059 s (the check window, then 10,923 frames);
+  - score 187 s.
+- In all, about 81 lock minutes besides the fast suite, and 0 Colab units.
+- The guards held: every window passed the allow-list and refuse_cv_test. hou_cle_2016, gsw_sac_2015, gsw_ind_2016, the
+  held-out games and the D85 set were not read.
+- No watched folder changed, and no stage reached its cap.
+
+**13.2 Smoke** (p8_mpsparity_smoke.json; gsw_cha_2016_s05_w00, not read for any rule):
+- the H gate passed, with H identical on 1,053 of 1,053 frames;
+- the same frame set;
+- 0.148 s a frame, so break-even is 1.72 pilots against the bar of 4.
+
+**13.3 Proof the detector got the fix (12.4), every window of every stage:**
+- the update calls equal the calls with both flags False and the calls restored:
+  - smoke 1,053;
+  - stage 1 11,359;
+  - the repeats 893 (272, 436 and 185);
+  - stage 2 10,923, plus 272 on its check window;
+- 0 boxes carry M7b's signature (0 of 90,091 in stage 1, 0 of 88,409 in stage 2).
+
+**13.4 Stage 1: bounded** (p8_mpsparity_stage1.json, _stage1_scores.json, _repeat_scores.json).
+- **Classes:** all 31 rule windows, and EXTRA, are "different", so the outcome is bounded and not identical.
+  - On every window the only GATE_FIELD that differs from D202's record is matched (the per-player position errors).
+    The matched player sets are equal on every window.
+  - Every count field is equal on every window: missed, in_frame, nr_ghosts, nr_boxes, far, missed_1to1,
+    unmatched_1to1, team, cov_acc, cov_live and duplicates.
+- **Rows against δ** (pooled over the 31 windows; all within bounds):
+
+| row | change | interval | δ |
+| --- | --- | --- | --- |
+| missed, detection, placement, ghosts per box, ghosts per player, net error, one-to-one net error, team, duplicates per in-frame player | 0 | [0, 0] | 0.00038 to 0.00717 |
+| coverage | 0 | [0, 0] | equal |
+| position p50 (ft) | 0 | [-0.00001, +0.00001] | 0.00234 |
+| position p90 (ft) | 0 | [-0.00001, +0.00001] | 0.00479 |
+| near-field bias (ft) | 0 | [-0.00001, +0.00001] | 0.00354 |
+
+- **Repeats:** all three are byte-identical to their first builds: gsw_bkn_2015_s00_w00, gsw_bkn_2015_s06_w00, and
+  gsw_bkn_2015_s00_w04 (12.1's third).
+- **H:** identical on 11,359 of 11,359 frames of the 32 windows, with 0 differing and 0 one-side-null. There is no
+  court-path fail, EXTRA included.
+- **Boxes (descriptive; 2 px tolerance):**
+  - 11,315 of 11,359 frames within tolerance, and 11,355 with the same box count;
+  - 27 of the 32 windows have every frame within tolerance, and their worst gap is at most 1.0 px. On those windows
+    the identity file is byte-identical.
+  - The 44 frames out of tolerance lie on five windows. On these the identity file differs too, yet every scored
+    count is equal:
+
+| window | frames out of tolerance | frames | frames with a different box count | worst gap (px) |
+| --- | --- | --- | --- | --- |
+| gsw_cha_2016_s00_w00 | 12 | 435 | 0 | 25.0 |
+| gsw_cha_2016_s04_w00 | 8 | 863 | 0 | 16.0 |
+| gsw_cha_2016_s07_w01 | 4 | 621 | 0 | 20.6 |
+| gsw_bkn_2015_s09_w00 | 3 | 361 | 0 | 15.0 |
+| gsw_bkn_2015_s06_w00 (EXTRA, report only) | 17 | 436 | 4 | 102.8 |
+
+**13.5 Stage 2: pass** (p8_mpsparity_stage2.json, _stage2_scores.json).
+- **The check window:** gsw_bkn_2015_s00_w00 rebuilt into mpsparity_check_stage2 is byte-identical to mpsparity_r23,
+  and its platform block matches.
+- **Reproductions:** the CPU base reproduced D202's record, the CPU arm D209's pilot record, and the MPS base stage 1's
+  record, each on every GATE_FIELD of every window.
+- **(i) DD per row** (pooled over the 31 windows; one bootstrap for all four sides; all inside [-δ, +δ]):
+
+| row | DD | interval | platform bound b |
+| --- | --- | --- | --- |
+| missed, detection, placement, ghosts per box, ghosts per player, net error, one-to-one net error, coverage, team, duplicates per in-frame player | 0 | [0, 0] | 0 |
+| position p50 (ft) | -0.000002 | [-0.000008, +0.000008] | 0.000008 |
+| position p90 (ft) | -0.000002 | [-0.000008, +0.00001] | 0.00001 |
+| near-field bias (ft) | 0 | [-0.000009, +0.00001] | 0.00001 |
+
+- **(ii) D209's gate on the two MPS sides:** STOP, with the same five flags as D209:
+  - P1 true; P2 false; P3 false; the duplicate guard true; the mechanism flag true (by the ceiling; flag_pii false).
+  - Its rows equal D209's to the recorded decimals: missed -0.00645 [-0.00916, -0.00344], one-to-one net error
+    -0.00166 [-0.00586, +0.00255], duplicates +0.00364 [+0.0019, +0.00495].
+  - The arm-only hits are D-i 55, P-i 69, P-ii 66 and D-iii-free 2, with 91 arm-only misses.
+- **H:** identical to the CPU arm's on every frame of the 31 windows (h_ok on all 31).
+- **Boxes, MPS arm against CPU arm (descriptive):** 10,896 of 10,923 frames within tolerance. The 27 frames out of
+  tolerance lie on the same four rule windows as in stage 1, with a worst gap of 25.0 px.
+- **All 31 windows are "different"** for the same reason as in stage 1: only matched differs.
+
+**13.6 The interpreter (the lead's note).** The platform block of every window reads:
+- mac_ver 26.6.2, chip Apple M5, machine x86_64;
+- opencv 4.13.0, torch 2.2.2, ultralytics 8.4.48.
+
+The frozen CV python is an x86_64 interpreter running under Rosetta, with MPS reached through it. The parity shown here
+holds for that interpreter only. A native arm64 interpreter is a different platform and needs its own stage 1 under
+this rule, as new weights do. Each later stage stops on a platform mismatch (11.8).
+
+**13.7 What the pass licenses (11.8 with 12.3; exploratory only).**
+- **The platform:** the scoped one of 11.1, in the interpreter of 13.6:
+  - P8_DEVICE_DETECTOR=mps;
+  - the scoped clip fix inside PlayerTracker.update;
+  - P8_TRACKER_RESET_FIX=1;
+  - court and gate on the reference path.
+- **Stages:** smokes, screens and pilots of arms on r23's weights that change the detector's post-processing
+  (confidence, NMS, class filters), tracker parameters without re-identification, or later steps.
+- **Windows:** the 31 rule windows only (section 4).
+- **The baseline:** mpsparity_r23 on all 31 windows. No MPS side is paired with a CPU side.
+- **Per stage:**
+  - one check window (gsw_bkn_2015_s00_w00) rebuilt and byte-identical to mpsparity_r23, with the platform block
+    matched;
+  - the scoped-call and signature checks of 12.4;
+  - the CPU spot check of the two windows with the largest MPS arm effect on the decision row, within δ/2, against
+    both bases (12.3).
+- **Platform-inconclusive (11.6):** with b of 13.5, the measured bound is 0 on every count row and about 0.00001 ft on
+  the position rows. So a gate comparison is sent to CPU only when its decision value sits within b of a threshold.
+- **Excluded:** any arm that adds or changes a model on the detector device (new weights, re-identification, image
+  size, precision, a second detector), and any window outside the 31.
+- **Stays on the reference platform:** every confirmation and adoption decision, the reported baseline, every truth
+  label build, every build of hou_cle_2016, and anything adopted.
+
+**13.8 Post hoc, not ruled.**
+- The four rule windows with box differences, and EXTRA, change no scored count. Their differences sit on frames or
+  boxes the scorer either matches the same way or does not reach. This is not measured box by box.
+- EXTRA reproduces M8's pattern on its fixed builds: 17 frames out of tolerance, 4 of them with a different box count.
+  The court is now on the reference path (H identical). So that difference is on the detector or tracker side, not
+  the court change 11.0 found.
+- At these rows the platform's level and arm effects are exact on counts. The bounds of section 5 were never close to
+  binding.
