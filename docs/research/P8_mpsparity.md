@@ -476,7 +476,8 @@ change stops the run.
 Report only. Stage 1 is **bounded** and stage 2 **passes**, both by the registered rules (11.4, 11.6). Nothing is
 adopted. The licence below is for exploratory builds only, as 11.8 and 12.3 set it.
 
-**13.1 Run and cost.** Times are from the heavy-job lines of the reference root's logs/mpsparity.log.
+**13.1 Run and cost.** The lock durations and the fast-suite counts are from the reference root's logs/mpsparity.log
+(its heavy-job and END lines).
 - The fast suite under the lock: 2,776 passed, 7 skipped, 65 deselected.
 - Smoke: build 194 s, score 47 s.
 - Stage 1:
@@ -491,6 +492,13 @@ adopted. The licence below is for exploratory builds only, as 11.8 and 12.3 set 
 - The guards held: every window passed the allow-list and refuse_cv_test. hou_cle_2016, gsw_sac_2015, gsw_ind_2016, the
   held-out games and the D85 set were not read.
 - No watched folder changed, and no stage reached its cap.
+- The stage records' "what" fields say "v1.1". Version 1.2 (section 12) governs this run: its code is the code that
+  ran at b0077ee9.
+- **Record sizes:** p8_mpsparity_stage1_scores.json (about 2.6 MB) and _stage2_scores.json (about 5.1 MB) hold each
+  window's scored records in full, including the matched maps (per matched player: position error, its toward-camera
+  part and the region). This is by design: the position rows and DD are recomputed from them. They hold errors, not
+  frame-level positions, and tools.check_no_frame_data passed on the branch (12,828 tracked files, 0 with frame data or
+  video).
 
 **13.2 Smoke** (p8_mpsparity_smoke.json; gsw_cha_2016_s05_w00, not read for any rule):
 - the H gate passed, with H identical on 1,053 of 1,053 frames;
@@ -503,6 +511,10 @@ adopted. The licence below is for exploratory builds only, as 11.8 and 12.3 set 
   - stage 1 11,359;
   - the repeats 893 (272, 436 and 185);
   - stage 2 10,923, plus 272 on its check window;
+- **Sources:**
+  - the smoke's and the rule windows' counts are in the score records (each window's "scoped");
+  - the repeat counts are in the reference root's mpsparity/build__repeat.json;
+  - the check window's count is in mpsparity/build__stage2.json ("check");
 - 0 boxes carry M7b's signature (0 of 90,091 in stage 1, 0 of 88,409 in stage 2).
 
 **13.4 Stage 1: bounded** (p8_mpsparity_stage1.json, _stage1_scores.json, _repeat_scores.json).
@@ -541,8 +553,9 @@ adopted. The licence below is for exploratory builds only, as 11.8 and 12.3 set 
 | gsw_bkn_2015_s06_w00 (EXTRA, report only) | 17 | 436 | 4 | 102.8 |
 
 **13.5 Stage 2: pass** (p8_mpsparity_stage2.json, _stage2_scores.json).
-- **The check window:** gsw_bkn_2015_s00_w00 rebuilt into mpsparity_check_stage2 is byte-identical to mpsparity_r23,
-  and its platform block matches.
+- **The check window:** gsw_bkn_2015_s00_w00 rebuilt into mpsparity_check_stage2 is byte-identical to mpsparity_r23
+  (p8_mpsparity_stage2_scores.json, platform_check). Its platform block matched. That match is enforced by the stop
+  rule (11.8) and not recorded: the run would have stopped otherwise.
 - **Reproductions:** the CPU base reproduced D202's record, the CPU arm D209's pilot record, and the MPS base stage 1's
   record, each on every GATE_FIELD of every window.
 - **(i) DD per row** (pooled over the 31 windows; one bootstrap for all four sides; all inside [-δ, +δ]):
@@ -582,6 +595,8 @@ this rule, as new weights do. Each later stage stops on a platform mismatch (11.
   (confidence, NMS, class filters), tracker parameters without re-identification, or later steps.
 - **Windows:** the 31 rule windows only (section 4).
 - **The baseline:** mpsparity_r23 on all 31 windows. No MPS side is paired with a CPU side.
+- **Records:** each exploratory MPS build is recorded with its scoped device record and labelled "fixed MPS,
+  exploratory" in its record and its doc.
 - **Per stage:**
   - one check window (gsw_bkn_2015_s00_w00) rebuilt and byte-identical to mpsparity_r23, with the platform block
     matched;
@@ -590,6 +605,8 @@ this rule, as new weights do. Each later stage stops on a platform mismatch (11.
     both bases (12.3).
 - **Platform-inconclusive (11.6):** with b of 13.5, the measured bound is 0 on every count row and about 0.00001 ft on
   the position rows. So a gate comparison is sent to CPU only when its decision value sits within b of a threshold.
+  b was measured on one arm kind, an NMS parameter. Tracker-parameter arms and later-step arms are guarded only by the
+  spot check.
 - **Excluded:** any arm that adds or changes a model on the detector device (new weights, re-identification, image
   size, precision, a second detector), and any window outside the 31.
 - **Stays on the reference platform:** every confirmation and adoption decision, the reported baseline, every truth
