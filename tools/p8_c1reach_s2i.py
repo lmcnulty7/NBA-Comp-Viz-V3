@@ -43,6 +43,8 @@ STORE_FLOOR = min(SENSITIVITIES)                                 # boxes stored 
 SHIM_NAME = "MultiScaleDeformableAttention"
 FUNC_MODULE = "ops.functions.ms_deform_attn_func"
 DROP_SUFFIXES = ("total_params", "total_ops")                    # 14.4: the profiler keys testing.py ignores
+HEAD5_KEYS = tuple(f"{pre}bbox_embed.5.layers.{i}.{w}" for pre in ("", "transformer.decoder.")  # 14.10: the unused
+                   for i in range(3) for w in ("weight", "bias"))                                # sixth box head
 SAMPLE_SEED = 20261201                                           # 14.5: the spread sample's seed
 MIN_HITS = 150                                                   # 14.5: the sample must hold this many r23 hits
 CTRL_IOU, CTRL_MIN = 0.5, 0.90                                   # 14.5 part A, the only control gate
@@ -309,6 +311,29 @@ def load_checkpoint(path) -> tuple:
                 "exceptions": exceptions, "dropped_keys": drop, "checkpoint_keys": sorted(ck)}
 
 
+def plan_load(expected, got) -> dict:
+    """14.10: the strict load's key check. Missing keys stop; unexpected keys stop unless they are exactly HEAD5_KEYS,
+    which are then dropped. -> {missing, unexpected, dropped, ok}."""
+    expected, got = set(expected), set(got)
+    missing = sorted(expected - got)
+    unexpected = sorted(got - expected)
+    drop = sorted(unexpected) if set(unexpected) == set(HEAD5_KEYS) else []
+    ok = not missing and (not unexpected or bool(drop))
+    return {"missing": missing, "unexpected": unexpected, "dropped": drop, "ok": ok}
+
+
+def strict_load(model, sd: dict, record_path: Path) -> dict:
+    """14.10 and the 14.4 gap: the key lists go into the load record before load_state_dict can raise, on success
+    too; then the exact drop and a strict load."""
+    plan = plan_load(model.state_dict().keys(), sd.keys())
+    write_atomic(record_path, json.dumps({"what": "S2-I load record (14.10)", **plan}, indent=1))
+    if not plan["ok"]:
+        raise SystemExit(f"{WHO}: the strict load's keys do not match (missing {len(plan['missing'])}, unexpected "
+                         f"{len(plan['unexpected'])}); recorded in {record_path.name}; stopped")
+    model.load_state_dict({k: v for k, v in sd.items() if k not in set(plan["dropped"])}, strict=True)
+    return plan
+
+
 # ── the S2-I venv ──────────────────────────────────────────────────────────────────────────────────────────────────
 def _git(src: Path, *a) -> str:
     import subprocess
@@ -447,7 +472,7 @@ def _versions(b: dict) -> dict:
             "rectified_attention": b["rectified_attention"], "module_files": b["files"]}
 
 
-def load_detector(home: Path):
+def load_detector(home: Path, record_path: Path):
     """build_from_clone, then the registered weights through load_checkpoint and a strict load. -> (detect(png_path)
     -> [[x1, y1, x2, y2, score, "person"]], versions)."""
     import torch
@@ -455,7 +480,11 @@ def load_detector(home: Path):
     b = build_from_clone(home)
     model, post, tf = b["model"], b["post"], b["tf"]
     sd, load = load_checkpoint(home / "weights" / WEIGHTS_NAME)
-    model.load_state_dict(sd, strict=True)
+    plan = strict_load(model, sd, record_path)
+    load = {**load, "head5_dropped": plan["dropped"], "missing": plan["missing"], "unexpected": plan["unexpected"]}
+    if plan["dropped"]:
+        load["exceptions"] = load["exceptions"] + [f"{len(plan['dropped'])} keys of the unused sixth box head dropped "
+                                                   "before the strict load (14.10)"]
     model.eval()
 
     def detect(png_path: Path) -> list:
@@ -561,7 +590,7 @@ def cmd_run(args, probe: bool) -> dict:
     probe_rec = None if probe else gate_probe_passed(ref_root() / "c1reach")   # finding 6 and fix B, before any load
     out_d, inp, frames, home, src = _venv_common(probe)
     t0 = time.time()
-    detect, versions = load_detector(home)
+    detect, versions = load_detector(home, out_d / ("iterdetr_probe_load.json" if probe else "iterdetr_load.json"))
     t_load = time.time() - t0
     cap = CAP_PROBE_S if probe else CAP_DETECT_S
     boxes, secs, stopped = {}, [], None

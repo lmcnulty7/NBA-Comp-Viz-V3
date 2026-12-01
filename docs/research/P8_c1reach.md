@@ -766,3 +766,45 @@ are made in place, each marked "corrected 2026-12-01".
   python instead of being skipped. The smoke covered the real one in the venv.
 - Wording: 14.8's foot check reads "neither detector is selected on its own foot", and the transform comment in the
   runner names datasets/coco.py.
+
+**14.10 The load failure and a fourth narrow exception (2026-12-01; shaped by this load failure; the lead's decision;
+before any S2-I number).**
+- What happened: the probe's first attempt (under the lock, 3 s) stopped at load_state_dict(strict=True), before
+  any frame was read. There were 0 missing keys and 12 unexpected ones. No boxes and no record were written, and the
+  clone stayed clean. The key lists reached only the log, not a record. That gap against 14.4 is closed below.
+- The 12 keys and their shapes. These are the same 6 tensors under two names, equal tensor for tensor, because the
+  decoder shares the detector's box heads:
+  - bbox_embed.5.layers.0.weight [256, 256] and .bias [256];
+  - bbox_embed.5.layers.1.weight [256, 256] and .bias [256];
+  - bbox_embed.5.layers.2.weight [4, 256] and .bias [4];
+  - transformer.decoder.bbox_embed.5.layers.{0,1,2}.{weight,bias}, with the same shapes.
+- Why the checkpoint has them: detr/deformable_detr.py:99 builds `_get_clones(self.bbox_embed, num_pred -
+  transformer.decoder.aps)`. That is 6 - 1 = 5 heads (0 to 4) with the training flags in exps/aps.sh (dec_layers 6,
+  with_box_refine, aps 1), which are also ours. The released checkpoint holds 6, so it was saved by code that built one
+  head per decoder layer. The authors' testing.py loads with strict=False and filters only the profiler keys from its
+  printout, so their reported AP 0.9216 was computed with these 12 keys ignored.
+- No forward path at the pinned commit reaches head 5. From the pinned code:
+  - detr/deformable_transformer.py:285 sets each decoder layer's aps to None, and :343-344 give only layers
+    range(num_layers - aps, num_layers), that is layer 5 alone, a RelationNet as aps.
+  - :393-395 is the decoder's per-layer refinement. It calls `self.bbox_embed[lid]` only `if layer.aps is None`, so
+    for lid 0 to 4. Layer 5, the APS stage, makes no box refinement: pred_boxes keeps layer 4's boxes, which become
+    reference_points (:402). Layer 5 re-scores with class_embed[5] and its RelationNet, which reads those boxes
+    (:307-310).
+  - :171, `self.decoder.bbox_embed[self.decoder.num_layers]`, runs only under `if self.two_stage` (:165). two_stage
+    defaults to False (testing.py:39), and our flags do not set it.
+  - DeformableDETR.forward (detr/deformable_detr.py:115 onward) does not index bbox_embed. The only other uses are
+    at build: :100 (bbox_embed[0]), and :107 and :112 in the non-refine and two-stage branches, which are not taken.
+  - A search of detr/, lib/, util/ and the top-level files for `bbox_embed[` finds only :100, :171 and :394.
+- The exception: plan_load and strict_load drop exactly these 12 keys (HEAD5_KEYS), and only when the unexpected set
+  is exactly those 12. Then the load is strict=True, with 0 missing keys required. Any other mismatch stops: a 13th
+  unexpected key, any missing key, or only part of the 12.
+- The 14.4 gap is closed. The runner writes the missing, unexpected and dropped lists into a load record
+  (c1reach/iterdetr_probe_load.json for the probe) before load_state_dict can raise, on success too. The load section
+  of the probe record lists the drop among its exceptions.
+- Checked once under the lock without the probe ("p8 c1reach s2i key check", 2 s; built model and checkpoint keys
+  only, no frame read and no detection): 0 missing, 12 unexpected, 12 dropped, ok. Neither of 14.4's other two load
+  exceptions is used.
+- Tests: the exact 12 are dropped and loaded strictly; a 13th unexpected key stops; a missing key stops; part of the
+  12 stops; the record holds the lists in every case.
+- This load failure counts as the probe infrastructure's one retry (the lead's ruling). If the next attempt stops at
+  loading again, S2-I stops for good.

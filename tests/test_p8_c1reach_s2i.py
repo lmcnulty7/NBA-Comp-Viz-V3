@@ -139,7 +139,7 @@ def test_writes_and_names():
     tree = ast.parse(src)
     w = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "write_atomic"]
     a = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "atomic_write"]
-    assert w == ["home / 'smoke.json'", "out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
+    assert w == ["record_path", "home / 'smoke.json'", "out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
     assert a == ["REPO / 'reports' / 'research' / name"] * 2
     assert "gsw_sac" not in src and "hou_cle" not in src
 
@@ -332,3 +332,34 @@ def test_scan_globals_torch_protocol_4(tmp_path):
                p, pickle_protocol=4)
     g = S2I.scan_globals(p)
     assert "argparse.Namespace" in g and any("_rebuild_tensor" in x for x in g), g
+
+
+def test_head5_drop_is_exact_and_recorded(tmp_path):
+    torch = pytest.importorskip("torch")
+
+    class M(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.a = torch.nn.Linear(2, 2)
+    assert len(S2I.HEAD5_KEYS) == 12 and len(set(S2I.HEAD5_KEYS)) == 12
+    six = {f"bbox_embed.5.layers.{i}.{w}" for i in range(3) for w in ("weight", "bias")}
+    assert set(S2I.HEAD5_KEYS) == six | {"transformer.decoder." + k for k in six}
+    m = M()
+    base = dict(m.state_dict())
+    extra = {k: torch.zeros(1) for k in S2I.HEAD5_KEYS}
+    rec = tmp_path / "load.json"
+    plan = S2I.strict_load(m, {**base, **extra}, rec)                  # exactly the 12: dropped, loaded strictly
+    assert plan["ok"] and plan["dropped"] == sorted(S2I.HEAD5_KEYS) and plan["missing"] == []
+    assert json.loads(rec.read_text())["dropped"] == sorted(S2I.HEAD5_KEYS)
+    plan = S2I.strict_load(m, base, rec)                                # nothing extra: fine, nothing dropped
+    assert plan["ok"] and plan["dropped"] == []
+    with pytest.raises(SystemExit):                                     # a 13th unexpected key stops
+        S2I.strict_load(m, {**base, **extra, "bbox_embed.6.layers.0.bias": torch.zeros(1)}, rec)
+    r = json.loads(rec.read_text())
+    assert not r["ok"] and len(r["unexpected"]) == 13 and r["dropped"] == []
+    with pytest.raises(SystemExit):                                     # a missing key stops, recorded first
+        S2I.strict_load(m, {**{k: v for k, v in base.items() if k != "a.bias"}, **extra}, rec)
+    r = json.loads(rec.read_text())
+    assert r["missing"] == ["a.bias"] and not r["ok"]
+    with pytest.raises(SystemExit):                                     # only part of the 12 is not the exception
+        S2I.strict_load(m, {**base, **{k: torch.zeros(1) for k in S2I.HEAD5_KEYS[:6]}}, rec)
