@@ -1,0 +1,120 @@
+{
+ "what": "P8 C1 reach S2-I build smoke (design review step 1): random weights, a random 3 x 750 x 1333 tensor, no weights file and no frame read",
+ "source": {
+  "commit": "15b909e267cd73fa23d6ac17ba0eb6da41a9e22d"
+ },
+ "versions": {
+  "torch": "2.15.0",
+  "torchvision": "0.29.2",
+  "pillow": "13.0.0",
+  "scipy": "1.18.1",
+  "numpy": "2.5.5",
+  "python": "3.13.3",
+  "flags": [
+   "--num_queries",
+   "1000",
+   "--with_box_refine",
+   "--aps",
+   "1",
+   "--batch_size",
+   "1",
+   "--device",
+   "cpu"
+  ],
+  "transform": {
+   "short": 800,
+   "max": 1333,
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ]
+  },
+  "store_floor": 0.3,
+  "shim": {
+   "module": "MultiScaleDeformableAttention",
+   "routes_to": "ops.functions.ms_deform_attn_func.ms_deform_attn_core_pytorch",
+   "check": {
+    "equal": true,
+    "shape": [
+     1,
+     5,
+     8
+    ],
+    "seed": 0,
+    "naive": {
+     "max_abs_diff": 2.8593477874316875e-07,
+     "atol": 1e-05,
+     "passes": true,
+     "seed": 1,
+     "locations": [
+      -0.2,
+      1.2
+     ]
+    }
+   }
+  },
+  "placeholders": {
+   "torchvision.ops.misc._NewEmptyTensorOp": "placeholder, raises if called",
+   "timm.models.layers": "stub: DropPath, to_2tuple, trunc_normal_ raise on use"
+  },
+  "config": {
+   "score_thr": 0.7,
+   "floor_thr": 0.05,
+   "iou_thr": 0.4,
+   "ign_thr": 0.7,
+   "watershed": 5,
+   "iter_nums": 1
+  },
+  "rectified_attention": 0,
+  "module_files": {
+   "config": "config.py",
+   "misc": "util/misc.py",
+   "box_ops": "util/box_ops.py",
+   "detr.deformable_detr": "detr/deformable_detr.py",
+   "detr.deformable_transformer": "detr/deformable_transformer.py",
+   "detr.backbone": "detr/backbone.py",
+   "detr.swin_transformer": "detr/swin_transformer.py",
+   "detr.ra": "detr/ra.py",
+   "ops.modules.ms_deform_attn": "lib/ops/modules/ms_deform_attn.py",
+   "ops.functions.ms_deform_attn_func": "lib/ops/functions/ms_deform_attn_func.py",
+   "transforms": "lib/datasets/transforms.py"
+  }
+ },
+ "threads": 4,
+ "device": "cpu",
+ "seconds_build": 1.0,
+ "seconds_per_pass": [
+  1.32,
+  1.12,
+  0.97
+ ],
+ "median_s": 1.12,
+ "budget_s_per_frame": 4.65,
+ "go_budget_s_per_frame": 3.72,
+ "projected_775_minutes": 14.5,
+ "shapes": {
+  "pred_logits": [
+   1,
+   1000,
+   1
+  ],
+  "pred_boxes": [
+   1,
+   1000,
+   4
+  ],
+  "post_boxes": [
+   1000,
+   4
+  ]
+ },
+ "torch_home_empty": true,
+ "clone_clean_after": true,
+ "caveat": "random weights: the aps stage keeps queries by score (config.score_thr), so a trained model's time may differ; the probe measures it"
+}
