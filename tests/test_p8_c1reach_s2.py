@@ -132,3 +132,11 @@ def test_classify_unreached_13_11():
     assert rows[4]["why"] == "removed by the court filter" and not rows[4]["overlaps"][0]["court_kept"]
     st = S2.increment_marks({**fr, "r23_low": [], "c1": []}, [], crowd, 0.5)
     assert st["hits"] - st["hits_reached_crowd"] == len(rows)
+
+
+def test_probe_and_diagnosis_compute_no_c1_reach():
+    for fn in (S2.cmd_report, S2.cmd_diagnose):
+        src = inspect.getsource(fn)
+        assert 'xc = {**x, "c1": [], "r23_low": []}' in src, fn.__name__
+    diag = inspect.getsource(S2.cmd_diagnose)
+    assert "increment_marks(x," not in diag and "frame_stats(x," not in diag and "classify_unreached(x," not in diag

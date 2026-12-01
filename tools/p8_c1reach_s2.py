@@ -414,7 +414,8 @@ def cmd_report(args) -> dict:
         hits = hr = bc = ac = gh = 0
         for x in sub["frames"]:
             key = f"{x['window']}/{x['frame']}"
-            st = increment_marks(x, tea["boxes"][key], crowd["boxes"][key], SCORE)
+            xc = {**x, "c1": [], "r23_low": []}      # the probe computes no C1 reach, not even in memory
+            st = increment_marks(xc, tea["boxes"][key], crowd["boxes"][key], SCORE)
             hits += st["hits"]; hr += st["hits_reached_crowd"]
             bc += st["crowd_boxes_before_court"]; ac += st["crowd_boxes_after_court"]; gh += st["cost"]["crowd"]["ghosts"]
         n = len(sub["frames"])
@@ -473,7 +474,8 @@ def cmd_report(args) -> dict:
 
 
 # ── 13.11: the post hoc diagnosis of the failed probe (not a gate) ───────────────────────────────────────────────
-DIAG_IOU, DIAG_FOOT_FT = 0.3, 3.0                                # the lead's classes, set before the diagnosis ran
+DIAG_IOU, DIAG_FOOT_FT = 0.3, 3.0     # the lead's classes, set by the lead in a message to the teammate before the
+                                      # diagnosis ran (2026-12-01, about 14:00 Pacific); first recorded in 13.11
 
 
 def classify_unreached(frame: dict, crowd_boxes: list, score: float) -> list:
@@ -555,10 +557,11 @@ def cmd_diagnose(args) -> dict:
         key = f"{x['window']}/{x['frame']}"
         if key not in crowd["boxes"]:
             continue
-        st = increment_marks(x, [], crowd["boxes"][key], SCORE)
+        xc = {**x, "c1": [], "r23_low": []}          # no C1 reach is computed, not even in memory
+        st = increment_marks(xc, [], crowd["boxes"][key], SCORE)
         hits += st["hits"]; reached += st["hits_reached_crowd"]
-        t_reached += C.frame_stats(x, tea["boxes"][key])["hits_reached"]
-        rows += [{"frame": key, **r} for r in classify_unreached(x, crowd["boxes"][key], SCORE)]
+        t_reached += C.frame_stats(xc, tea["boxes"][key])["hits_reached"]
+        rows += [{"frame": key, **r} for r in classify_unreached(xc, crowd["boxes"][key], SCORE)]
     counts = {c: sum(1 for r in rows if r["class"] == c) for c in ("i", "ii", "iii", "other")}
     if hits - reached != len(rows):
         raise SystemExit(f"{WHO}: {len(rows)} unreached hits classified, the probe counted {hits - reached}")
