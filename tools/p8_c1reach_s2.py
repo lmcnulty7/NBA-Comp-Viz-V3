@@ -4,6 +4,7 @@ Report only: nothing is fitted, tuned or trained. It reuses stage 1's 775 stored
     B2  <the CrowdDet venv python> -m tools.p8_c1reach_s2 probe     inside the lock: 5 frames, timed, not scored
     B2  <the CrowdDet venv python> -m tools.p8_c1reach_s2 detect    inside the lock: every stored frame
     C2  python3 -m tools.p8_c1reach_s2 report [--probe]             system python, no lock
+    D2  python3 -m tools.p8_c1reach_s2 diagnose                     13.11, post hoc, the 5 probe frames, no image read
 
 The venv steps import nothing from the repository but this file (the repository's top-level config.py would shadow
 CrowdDet's config module), read V3_P8_ROOT for the reference root and V3_CROWDDET_HOME for the CrowdDet folder (src/, a
@@ -471,6 +472,113 @@ def cmd_report(args) -> dict:
     return out
 
 
+# ── 13.11: the post hoc diagnosis of the failed probe (not a gate) ───────────────────────────────────────────────
+DIAG_IOU, DIAG_FOOT_FT = 0.3, 3.0                                # the lead's classes, set before the diagnosis ran
+
+
+def classify_unreached(frame: dict, crowd_boxes: list, score: float) -> list:
+    """13.11, post hoc: each in-frame r23 hit that CrowdDet (at score, court-filtered, one to one) does not reach ->
+    (i) no CrowdDet box at score overlaps r23's box at IoU DIAG_IOU or more; (ii) overlapping boxes exist, every foot
+    DIAG_FOOT_FT or more from r23's foot; (iii) an overlapping box within DIAG_FOOT_FT is assigned to another player;
+    "other" otherwise, with the reason (removed by the court filter, or assigned to no one). Each overlapping box is
+    listed with its IoU, its bottom-edge offset in pixels (CrowdDet's y2 minus r23's; positive is lower in the image),
+    its foot distances and its fate."""
+    from tools import p8_c1reach as C
+    from tools.p8_one2one import assign_1to1
+    from sportvu.eval import MISS_FT
+    from tools.p8_recallcause import feet_of
+    sv = np.asarray(frame["sv"], np.float64)
+    Ht = np.asarray(frame["Ht"], np.float64)
+    inside = np.asarray(frame["inside"], bool)
+    post = frame["r23_post"]
+    p_pairs = assign_1to1(feet_of(post, Ht), sv, np.zeros(len(post), bool), MISS_FT)
+    cb = [b for b in crowd_boxes if b[4] >= score]
+    cfeet = feet_of(cb, Ht)
+    keep = np.where(C.court_keep(cfeet))[0] if len(cb) else np.zeros(0, int)
+    c_pairs = assign_1to1(cfeet[keep], sv, np.zeros(len(keep), bool), MISS_FT) if len(keep) else {}
+    owner = {int(keep[bi]): int(j) for j, (bi, _) in c_pairs.items()}       # CrowdDet box index -> player
+    out = []
+    for j, (ri, _) in sorted(p_pairs.items()):
+        if not inside[j] or j in c_pairs:
+            continue
+        rb = post[ri]
+        rfoot = feet_of([rb], Ht)[0]
+        ov = []
+        for k, b in enumerate(cb):
+            iou = box_iou(rb, b)
+            if iou < DIAG_IOU:
+                continue
+            ov.append({"iou": round(iou, 3), "bottom_offset_px": round(float(b[3] - rb[3]), 1),
+                       "score": round(float(b[4]), 3),
+                       "foot_from_r23_ft": round(float(np.hypot(*(cfeet[k] - rfoot))), 2),
+                       "foot_from_player_ft": round(float(np.hypot(*(cfeet[k] - sv[j]))), 2),
+                       "court_kept": bool(k in set(keep.tolist())), "assigned_to": owner.get(k)})
+        near = [o for o in ov if o["foot_from_r23_ft"] < DIAG_FOOT_FT]
+        if not ov:
+            cls, why = "i", None
+        elif not near:
+            cls, why = "ii", None
+        elif any(o["assigned_to"] is not None and o["assigned_to"] != j for o in near):
+            cls, why = "iii", None
+        else:
+            cls = "other"
+            why = ("removed by the court filter" if not any(o["court_kept"] for o in near)
+                   else "assigned to no one (beyond the 2.5 ft gate from the player)")
+        out.append({"player": int(j), "class": cls, "why": why,
+                    "r23_box_height_px": round(float(rb[3] - rb[1]), 1),
+                    "r23_foot_from_player_ft": round(float(np.hypot(*(rfoot - sv[j]))), 2), "overlaps": ov})
+    return out
+
+
+def cmd_diagnose(args) -> dict:
+    """13.11: the post hoc diagnosis on the 5 probe frames, from the stored probe boxes and stage 1's inputs. Reads no
+    image. Writes reports/research/p8_c1reach_stage2_probe_diagnosis.json."""
+    from tools import p8_c1reach as C
+    from tools import p8_rebaseline as RB
+    from tools.p8_common import REPO, atomic_write
+    from tools.research_testset import refuse_cv_test
+    from export.schemas import find_private
+    out_d = RB.roots()["ref"] / "c1reach"
+    inp = json.loads((out_d / "inputs.json").read_text())
+    crowd = json.loads((out_d / "crowddet_probe.json").read_text())
+    if crowd["inputs_head"] != inp["head"]:
+        raise SystemExit(f"{WHO}: the probe record does not belong to stage 1's inputs")
+    if boxes_digest(crowd["boxes"]) != crowd["boxes_sha256"]:
+        raise SystemExit(f"{WHO}: the probe's boxes do not hash as recorded")
+    refuse_cv_test(sorted(inp["per_window"]), WHO)
+    C.allowed(sorted(inp["per_window"]))
+    tea = json.loads((out_d / "teacher.json").read_text())
+    if tea["inputs_head"] != inp["head"]:
+        raise SystemExit(f"{WHO}: the teacher's record does not belong to stage 1's inputs")
+    rows, hits, reached, t_reached = [], 0, 0, 0
+    for x in inp["frames"]:
+        key = f"{x['window']}/{x['frame']}"
+        if key not in crowd["boxes"]:
+            continue
+        st = increment_marks(x, [], crowd["boxes"][key], SCORE)
+        hits += st["hits"]; reached += st["hits_reached_crowd"]
+        t_reached += C.frame_stats(x, tea["boxes"][key])["hits_reached"]
+        rows += [{"frame": key, **r} for r in classify_unreached(x, crowd["boxes"][key], SCORE)]
+    counts = {c: sum(1 for r in rows if r["class"] == c) for c in ("i", "ii", "iii", "other")}
+    if hits - reached != len(rows):
+        raise SystemExit(f"{WHO}: {len(rows)} unreached hits classified, the probe counted {hits - reached}")
+    offs = [o["bottom_offset_px"] for r in rows for o in r["overlaps"]]
+    out = {"what": "P8 C1 reach stage 2, S2-C probe: post hoc diagnosis of the failed positive control (13.11); "
+                   "not a gate, reach not scored",
+           "boxes_sha256": crowd["boxes_sha256"], "score": SCORE, "iou": DIAG_IOU, "foot_ft": DIAG_FOOT_FT,
+           "frames": sorted(k for k in crowd["boxes"]),
+           "r23_hits": hits, "crowd_reached": reached, "unreached": len(rows), "counts": counts,
+           "context_held_teacher_reached_same_frames": t_reached,
+           "bottom_offset_px_all_overlaps": sorted(offs), "rows": rows}
+    text = json.dumps(out, indent=1)
+    if find_private(text):
+        raise SystemExit(f"{WHO}: the diagnosis holds private text")
+    name = "p8_c1reach_stage2_probe_diagnosis.json"
+    atomic_write(REPO / "reports" / "research" / name, text)
+    print(json.dumps({"counts": counts, "unreached": len(rows)}))
+    return out
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog=WHO)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -478,11 +586,14 @@ def main(argv=None) -> None:
     sub.add_parser("detect")
     rp = sub.add_parser("report")
     rp.add_argument("--probe", action="store_true")
+    sub.add_parser("diagnose")
     args = ap.parse_args(argv)
     if args.cmd == "probe":
         cmd_run(args, True)
     elif args.cmd == "detect":
         cmd_run(args, False)
+    elif args.cmd == "diagnose":
+        cmd_diagnose(args)
     else:
         cmd_report(args)
 

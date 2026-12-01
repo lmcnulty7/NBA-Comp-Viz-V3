@@ -90,7 +90,7 @@ def test_writes():
     w = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "write_atomic"]
     a = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "atomic_write"]
     assert w == ["out_d / ('crowddet_probe.json' if probe else 'crowddet.json')"]
-    assert a == ["REPO / 'reports' / 'research' / name"]
+    assert a == ["REPO / 'reports' / 'research' / name"] * 2                # the report and the 13.11 diagnosis
     assert "gsw_sac" not in src and "hou_cle" not in src
 
 
@@ -113,3 +113,22 @@ def test_increment_table_losses_and_h():
     assert t["headline_increment"]["gsw_cha_2016"]["point"] == -0.00025   # player 2 (P-i) at f_plc
     assert t["H_per_population"]["gsw_cha_2016"]["point"] == -0.00025     # player 2 was unreached before CrowdDet
     assert sum(t["union_losses_sampled"].values()) == 0
+
+
+def test_classify_unreached_13_11():
+    sv = [[10.0, 10.0], [11.8, 10.0], [30.0, 30.0], [40.0, 30.0], [50.0, 49.0]] + [[60.0 + 3 * k, 45.0] for k in range(5)]
+    fr = {"sv": sv, "Ht": np.eye(3).tolist(), "inside": [True] * 10,
+          "r23_post": [[7.0, 4.0, 13.0, 10.0, 0.9, 0], _box(30.0, 30.0), _box(40.0, 30.0), _box(50.0, 51.0),
+                       _box(60.0, 45.0)]}
+    crowd = [[8.5, 4.0, 14.5, 10.0, 0.9, "p"],          # overlaps player 0's box, but its foot goes to player 1: (iii)
+             [*_box(30.0, 30.0)[:4], 0.4, "p"],         # below the score: player 2 has no overlap, (i)
+             [39.0, 24.0, 41.0, 34.0, 0.8, "p"],        # player 3: overlaps, foot 4 ft lower, (ii)
+             [49.0, 47.5, 51.0, 53.5, 0.8, "p"],        # player 4: within 3 ft, but off the court plus 3 ft, other
+             [*_box(60.0, 45.0)[:4], 0.9, "p"]]         # player 5: reached, not listed
+    rows = {r["player"]: r for r in S2.classify_unreached(fr, crowd, 0.5)}
+    assert {j: r["class"] for j, r in rows.items()} == {0: "iii", 2: "i", 3: "ii", 4: "other"}
+    assert rows[0]["overlaps"][0]["assigned_to"] == 1 and rows[0]["overlaps"][0]["iou"] == 0.6
+    assert rows[3]["overlaps"][0]["bottom_offset_px"] == 4.0 and rows[3]["overlaps"][0]["foot_from_r23_ft"] == 4.0
+    assert rows[4]["why"] == "removed by the court filter" and not rows[4]["overlaps"][0]["court_kept"]
+    st = S2.increment_marks({**fr, "r23_low": [], "c1": []}, [], crowd, 0.5)
+    assert st["hits"] - st["hits_reached_crowd"] == len(rows)

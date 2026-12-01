@@ -480,3 +480,39 @@ download wait for Lucien's yes; nothing of CrowdDet's is fetched until then.
   HTML page. The weights are not in git.
 - tools/p8_c1reach_s2.py now pins WEIGHTS_SHA and WEIGHTS_SIZE to those values; docs/DATA_SOURCES.md's row says
   downloaded, with the date, the commit and the SHA-256.
+
+**13.11 The probe failed; S2-C stops; the post hoc diagnosis (2026-12-01; after the probe record at 18182308).**
+- The probe: the positive control failed, 25 of r23's 33 in-frame hits reached (0.758 against at least 0.90). Every
+  frame had boxes, the projected time was 19.1 lock minutes (1.477 s per frame), the boxes hash (e70f8003...), and the
+  config, network and nms_utils modules came from the pinned clone. Record: reports/research/p8_c1reach_stage2_probe.json.
+- The decision (the lead's, 2026-12-01): S2-C stops as failed at its probe. No full run, and no reach on C1 for S2-C,
+  ever. An amendment shaped by this probe, such as a tighter court filter or a referee mask on the control, is refused
+  as a post hoc rescue of a failed gate.
+- The diagnosis, post hoc and not a gate: the one cheap measurement the lead allowed, on the 5 probe frames only, from
+  the stored probe boxes (boxes_sha256 checked) and stage 1's inputs, reading no image (`tools.p8_c1reach_s2
+  diagnose`, record reports/research/p8_c1reach_stage2_probe_diagnosis.json). Each of the 8 unreached r23 hits is put
+  in one of the lead's classes, set before it ran: (i) no CrowdDet box at score 0.5 overlaps r23's box at IoU 0.3 or
+  more; (ii) overlaps exist, every foot 3 ft or more from r23's foot; (iii) an overlap within 3 ft is assigned to
+  another player. A fourth bucket, "other", catches what none of the three describes.
+- The counts: (i) 0, (ii) 1, (iii) 1, other 6.
+  - Other, 6: each has one CrowdDet box on the same player as r23's box (IoU 0.66 to 0.93), with a bottom edge -6.8 to
+    +17.1 px from r23's on boxes 146 to 179 px tall, and a foot 0.18 to 1.98 ft from r23's foot. All 6 were court-kept,
+    and none was assigned to anyone, because each foot lands 2.53 to 3.48 ft from the player, just beyond the 2.5 ft
+    gate. r23's own foot sat 2.21 to 2.45 ft from the player for five of them, and 1.31 ft for one.
+  - (iii), 1: the same pattern. The box's foot is 0.92 ft from r23's (IoU 0.84, -4.6 px) but 3.3 ft from the player,
+    and it went to a neighbour. It would not have reached this player had the neighbour been absent.
+  - (ii), 1: the only overlaps are at IoU 0.31 and 0.50, with bottom edges -77.4 and +50.6 px and feet 7.4 and 13.0 ft
+    away. They look like neighbours' boxes, so CrowdDet has no box of its own for this player.
+- Context, a number already in the stored records, not a new measurement: on the same 5 frames, the held stage 1
+  teacher reaches 32 of the 33 hits. All 5 probe frames are from one window (gsw_bkn_2015_s00_w00), because the probe
+  took the first 5 frames of the inputs (13.4).
+- The reading, post hoc on 8 cases in one window: the failure is not a domain gap. CrowdDet finds these people, with
+  high IoU on r23's boxes. Nor is it a hidden-leg offset of full boxes, since the bottom edges move by under 18 px.
+  It is mostly a gate-edge effect: for 7 of the 8 unreached hits, r23's foot sat 2.21 to 2.45 ft from SportVU, just
+  inside the 2.5 ft gate, so a foot moved by 0.2 to 2 ft in the wrong direction crosses it. A control drawn from 5 consecutive frames of one
+  window measures that window's truth offset as much as the detector. None of this changes S2-C's outcome.
+- The lesson, as a prior for the next design: a positive control needs frames spread over windows and games, and a
+  check of how close the reference hits sit to the gate, before its bar is set. A one-to-one control at a distance
+  gate fails any detector whose feet differ slightly from the reference's wherever the reference only just clears the
+  gate. Whether S2-I carries a different control is for section 14, written before any S2-I number and labelled as
+  shaped by this diagnosis.
