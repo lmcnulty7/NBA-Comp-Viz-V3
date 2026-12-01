@@ -788,9 +788,9 @@ before any S2-I number).**
     range(num_layers - aps, num_layers), that is layer 5 alone, a RelationNet as aps.
   - :393-395 is the decoder's per-layer refinement. It calls `self.bbox_embed[lid]` only `if layer.aps is None`, so
     for lid 0 to 4. Layer 5, the APS stage, makes no box refinement: pred_boxes keeps layer 4's boxes, which become
-    reference_points (:402). Layer 5 re-scores with class_embed[5] and its RelationNet, which reads those boxes
+    reference_points (:404). Layer 5 re-scores with class_embed[5] and its RelationNet, which reads those boxes
     (:307-310).
-  - :171, `self.decoder.bbox_embed[self.decoder.num_layers]`, runs only under `if self.two_stage` (:165). two_stage
+  - :171, `self.decoder.bbox_embed[self.decoder.num_layers]`, runs only under `if self.two_stage` (:166). two_stage
     defaults to False (testing.py:39), and our flags do not set it.
   - DeformableDETR.forward (detr/deformable_detr.py:115 onward) does not index bbox_embed. The only other uses are
     at build: :100 (bbox_embed[0]), and :107 and :112 in the non-refine and two-stage branches, which are not taken.
