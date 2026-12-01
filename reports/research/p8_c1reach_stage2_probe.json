@@ -1,0 +1,59 @@
+{
+ "what": "P8 C1 reach stage 2 probe (S2-C, CrowdDet); checks and timing, reach not scored",
+ "source": {
+  "commit": "e3620a6bb300256fb8b460948138839ca5dc7c5f",
+  "weights_sha256": "6642adf463e9728b7544c452f056898272a197dd2cf9fedb11eb7f4e90ed23fd",
+  "weights_size": 338856386,
+  "weights_path": "weights/rcnn_emd_refine.pth"
+ },
+ "versions": {
+  "torch": "2.15.0",
+  "torchvision": "0.29.2",
+  "opencv": "5.1.0",
+  "numpy": "2.5.5",
+  "python": "3.13.3",
+  "post_process": {
+   "test_nms_method": "set_nms",
+   "test_nms": 0.5,
+   "pred_cls_threshold": 0.01,
+   "visulize_threshold": 0.3
+  },
+  "load": {
+   "method": "torch.load(weights_only=True, map_location=cpu)",
+   "key": "state_dict",
+   "strict": true,
+   "checkpoint_keys": [
+    "epoch",
+    "optimizer",
+    "state_dict"
+   ]
+  },
+  "module_files": {
+   "config": "model/rcnn_emd_refine/config.py",
+   "network": "model/rcnn_emd_refine/network.py",
+   "nms_utils": "lib/utils/nms_utils.py"
+  }
+ },
+ "frames": 5,
+ "seconds_load": 1.9,
+ "seconds_per_frame": 1.477,
+ "projected_full_s": 1146.0,
+ "boxes_sha256": "e70f800326225becae8407103f289af0fd5980e316e169582ea1dbedaee6849b",
+ "checks": {
+  "positive_control": {
+   "r23_hits": 33,
+   "crowd_reached": 25,
+   "share": 0.7575757575757576,
+   "passes": false
+  },
+  "boxes_per_frame_before_court": 155.2,
+  "boxes_per_frame_after_court": 24.4,
+  "in_court_ghosts_per_frame": 18.0,
+  "timing": {
+   "projected_minutes": 19.1,
+   "passes": true
+  },
+  "every_frame_has_boxes": true
+ },
+ "passes": false
+}
