@@ -700,7 +700,7 @@ are made in place, each marked "corrected 2026-12-01".
 - **Finding 2, a truth-aligned foot check against a false kill.**
   - Part A at IoU 0.5 tolerates a systematic foot offset of 1 to 2 ft, which would read as a kill at the 2.5 ft
     gate.
-  - The check, not selected on r23's gate: on each r23 in-frame hit that both S2-I (score 0.5) and the held teacher
+  - The check, in which neither detector is selected on its own foot: on each r23 in-frame hit that both S2-I (score 0.5) and the held teacher
     (its 0.1471) find at box level, it compares each detector's foot distance to SportVU, taking each foot from that
     detector's best-IoU court-kept box on r23's box (foot_pairs, foot_check). It runs over all 775 frames in the full
     run, and on the sample in the probe, where it is reported only.
@@ -734,3 +734,35 @@ are made in place, each marked "corrected 2026-12-01".
 - **Finding 9, wording.** The transform is the one datasets.coco.construct_dataset builds; RectifiedAttn is never
   built; the DATA_SOURCES row notes the Apache 2.0 and DETR headers on detr/*.py; 14.1 takes its prior from 13.0;
   and every S2-I record carries a "beside" field naming S2-C's failed probe record.
+
+**14.9 The download (2026-12-01; after the lead's code check of b057363a and its GO; before the probe).**
+- Fix A first: scan_globals was not memo-aware for protocol 4 and above. It counted a MEMOIZE only after a string
+  had been seen, so memo indices drifted. On a zipped protocol-4 pickle it misread names; for example, it read
+  "OrderedDict.Counter" where the pickle holds collections.Counter. INST was not handled.
+  - Now every MEMOIZE and PUT is counted, whatever it memoizes, and INST is read like GLOBAL.
+  - A STACK_GLOBAL whose two operands are not plain strings stops the scan.
+  - New tests use protocols 2 to 5 with memoized strings before the globals, an INST pickle, a malformed STACK_GLOBAL,
+    and a torch protocol-4 checkpoint.
+- The weights: the README's R-50 checkpoint (Google Drive file id 1D8nzWLjZ-eHZG-0pNW0iDm5t9wNVsQSp), fetched through
+  Drive's direct-download endpoint for that same file into a new, empty folder.
+  - The response: HTTP 200, application/octet-stream, served as "iter-d-detr.pth". It is a torch zip checkpoint, not
+    an HTML page.
+  - 153,959,023 bytes, SHA-256 6936fddb0d06677b73d54556643e955226f2c0bc2b64e30b70babc70968ff66b. The weights are not in
+    git.
+- The scan (pickle protocol 2, 573 archive members) finds three globals: collections.OrderedDict, torch.FloatStorage
+  and torch._utils._rebuild_tensor_v2. All three are what torch's own tensor reconstruction needs. SAFE_GLOBALS is
+  set to exactly that list, and check_source refuses any file whose scan differs.
+- Read with torch's weights_only loader in the S2-I venv (no model built, no frame read): the checkpoint is a dict
+  with the single key "model", holding 619 tensors and 39,232,256 values. There is no "args" and there are no profiler
+  keys, so neither load exception of 14.4 is expected to be used. They stay as registered, and the record lists any
+  that is used.
+- Constants: WEIGHTS_NAME "iter-d-detr.pth", WEIGHTS_SHA and WEIGHTS_SIZE as above, and SAFE_GLOBALS. The
+  DATA_SOURCES row now says downloaded, with the date, the commit, the file and the SHA-256.
+- Fix B: gate_probe_passed also requires the probe report's checks.timing.go_eligible (a projection of at most 48
+  minutes). The full run calls it before anything else is loaded.
+- Fix C: the probe refuses if any trace of an earlier probe exists: the stored record,
+  reports/research/p8_c1reach_s2i_probe.json, or that file anywhere in git history (git log --all).
+- test_placeholders_raise_on_use now fakes torchvision.ops.misc when torchvision is absent, so it runs on the system
+  python instead of being skipped. The smoke covered the real one in the venv.
+- Wording: 14.8's foot check reads "neither detector is selected on its own foot", and the transform comment in the
+  runner names datasets/coco.py.

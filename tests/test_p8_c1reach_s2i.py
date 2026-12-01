@@ -130,7 +130,8 @@ def test_venv_steps_import_only_this_file_and_s2_helpers():
         assert "from tools" not in src and "import tools" not in src, fn.__name__
     top = [n for n in ast.parse(inspect.getsource(S2I)).body if isinstance(n, (ast.Import, ast.ImportFrom))]
     assert {n.module for n in top if isinstance(n, ast.ImportFrom)} <= {"__future__", "pathlib", "tools.p8_c1reach_s2"}
-    assert S2I.WEIGHTS_SHA is None and S2I.WEIGHTS_SIZE is None         # nothing downloaded yet
+    assert len(S2I.WEIGHTS_SHA) == 64 and S2I.WEIGHTS_SIZE == 153959023   # 14.9
+    assert S2I.SAFE_GLOBALS == ["collections.OrderedDict", "torch.FloatStorage", "torch._utils._rebuild_tensor_v2"]
 
 
 def test_writes_and_names():
@@ -160,7 +161,14 @@ def test_parser_numpy_and_free_names():
 
 
 def test_placeholders_raise_on_use(monkeypatch):
-    tom = pytest.importorskip("torchvision.ops.misc")
+    import importlib.util
+    import types
+    if importlib.util.find_spec("torchvision") is None:              # fake torchvision.ops.misc on the system python
+        for n in ("torchvision", "torchvision.ops", "torchvision.ops.misc"):
+            monkeypatch.setitem(sys.modules, n, types.ModuleType(n))
+        monkeypatch.setattr(sys.modules["torchvision"], "ops", sys.modules["torchvision.ops"], raising=False)
+        monkeypatch.setattr(sys.modules["torchvision.ops"], "misc", sys.modules["torchvision.ops.misc"], raising=False)
+    import torchvision.ops.misc as tom
     if hasattr(tom, "_NewEmptyTensorOp"):
         monkeypatch.delattr(tom, "_NewEmptyTensorOp")
     saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "timm" or k.startswith("timm.")}
@@ -251,6 +259,18 @@ def test_probe_runs_once_and_detect_needs_a_passed_probe(tmp_path, monkeypatch):
     (tmp_path / "c1reach" / "iterdetr_probe.json").write_text("{}")
     with pytest.raises(SystemExit, match="runs once"):
         S2I.cmd_run(None, True)
+    (tmp_path / "c1reach" / "iterdetr_probe.json").unlink()
+    monkeypatch.setattr(S2I, "PROBE_REPORT", tmp_path / "repo" / "reports" / "research" / "p.json")
+    monkeypatch.setattr(S2I, "_git", lambda repo, *a: "abc123\n")     # the report seen in git history
+    with pytest.raises(SystemExit, match="git history"):
+        S2I.cmd_run(None, True)
+    monkeypatch.setattr(S2I, "_git", lambda repo, *a: "")
+    S2I.PROBE_REPORT.parent.mkdir(parents=True)
+    S2I.PROBE_REPORT.write_text("{}")
+    with pytest.raises(SystemExit, match="report file"):
+        S2I.cmd_run(None, True)
+    monkeypatch.undo()
+    monkeypatch.setenv("V3_P8_ROOT", str(tmp_path))
     boxes = {"w/1": [[0, 0, 1, 1, 0.9, "person"]]}
     rec = {"boxes": boxes, "boxes_sha256": S2I.boxes_digest(boxes)}
     (tmp_path / "c1reach" / "iterdetr_probe.json").write_text(json.dumps(rec))
@@ -261,8 +281,54 @@ def test_probe_runs_once_and_detect_needs_a_passed_probe(tmp_path, monkeypatch):
     rp.write_text(json.dumps({"passes": False, "boxes_sha256": rec["boxes_sha256"]}))
     with pytest.raises(SystemExit, match="does not pass"):
         S2I.gate_probe_passed(tmp_path / "c1reach")
-    rp.write_text(json.dumps({"passes": True, "boxes_sha256": "0" * 64}))
+    rp.write_text(json.dumps({"passes": True, "boxes_sha256": "0" * 64, "checks": {"timing": {"go_eligible": True}}}))
     with pytest.raises(SystemExit, match="does not match"):
         S2I.gate_probe_passed(tmp_path / "c1reach")
-    rp.write_text(json.dumps({"passes": True, "boxes_sha256": rec["boxes_sha256"]}))
+    rp.write_text(json.dumps({"passes": True, "boxes_sha256": rec["boxes_sha256"],
+                              "checks": {"timing": {"go_eligible": False}}}))
+    with pytest.raises(SystemExit, match="fix B"):
+        S2I.gate_probe_passed(tmp_path / "c1reach")
+    rp.write_text(json.dumps({"passes": True, "boxes_sha256": rec["boxes_sha256"],
+                              "checks": {"timing": {"go_eligible": True}}}))
     assert S2I.gate_probe_passed(tmp_path / "c1reach")["boxes"] == boxes
+    src = inspect.getsource(S2I.cmd_run)
+    assert src.index("gate_probe_passed") < src.index("load_detector")          # fix B: before any load
+
+
+def _zip_pickle(path, payload: bytes):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("archive/data.pkl", payload)
+
+
+def test_scan_globals_protocol_4_memo_and_inst(tmp_path):
+    import collections
+    import pickle
+    import pickletools
+    obj = {"x": "a string memoized first", "lst": [1, 2, {"k": "v"}], "od": collections.OrderedDict(a=1),
+           "args": argparse.Namespace(q=1), "again": argparse.Namespace(r=2), "tail": collections.Counter("ab")}
+    for proto in (2, 3, 4, 5):
+        raw = pickle.dumps(obj, protocol=proto)
+        ops = {op.name for op, a, p in pickletools.genops(raw)}
+        p = tmp_path / f"p{proto}.pth"
+        _zip_pickle(p, raw)
+        g = S2I.scan_globals(p)
+        assert {"argparse.Namespace", "collections.OrderedDict", "collections.Counter"} <= set(g), (proto, g)
+        if proto >= 4:
+            assert "STACK_GLOBAL" in ops and "MEMOIZE" in ops                 # the case fix A is about
+    q = tmp_path / "inst.pth"
+    _zip_pickle(q, b"(iargparse\nNamespace\n.")                              # INST, protocol 0
+    assert S2I.scan_globals(q) == ["argparse.Namespace"]
+    r = tmp_path / "odd.pth"
+    _zip_pickle(r, b"\x80\x04K\x01K\x02\x93.")                                # STACK_GLOBAL on two ints: refused
+    with pytest.raises(SystemExit):
+        S2I.scan_globals(r)
+
+
+def test_scan_globals_torch_protocol_4(tmp_path):
+    torch = pytest.importorskip("torch")
+    p = tmp_path / "ck4.pth"
+    torch.save({"model": {"a": torch.ones(2), "b": torch.zeros(3)}, "args": argparse.Namespace(q=1), "epoch": 49},
+               p, pickle_protocol=4)
+    g = S2I.scan_globals(p)
+    assert "argparse.Namespace" in g and any("_rebuild_tensor" in x for x in g), g

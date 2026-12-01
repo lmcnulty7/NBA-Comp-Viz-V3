@@ -33,11 +33,11 @@ from tools.p8_c1reach_s2 import (SCORE, SENSITIVITIES, THREADS, box_iou, boxes_d
 P8_NO_GAMES = False
 WHO = "tools.p8_c1reach_s2i"
 ITER_COMMIT = "15b909e267cd73fa23d6ac17ba0eb6da41a9e22d"         # zyayoung/Iter-Deformable-DETR main, read 2026-12-01
-WEIGHTS_NAME = "checkpoint-49.pth"                               # the README's R-50 aps checkpoint; name set at download
-WEIGHTS_SHA = None                                               # set by a dated amendment after the download
-WEIGHTS_SIZE = None
+WEIGHTS_NAME = "iter-d-detr.pth"                                 # the README's R-50 aps checkpoint, Drive's file name (14.9)
+WEIGHTS_SHA = "6936fddb0d06677b73d54556643e955226f2c0bc2b64e30b70babc70968ff66b"   # 14.9, downloaded 2026-12-01
+WEIGHTS_SIZE = 153959023                                         # bytes (14.9)
 MODEL_FLAGS = ["--num_queries", "1000", "--with_box_refine", "--aps", "1", "--batch_size", "1", "--device", "cpu"]
-VAL_SHORT, VAL_MAX = 800, 1333                                   # lib/datasets/crowdhuman.py, image_set 'val'
+VAL_SHORT, VAL_MAX = 800, 1333                                   # lib/datasets/coco.py make_coco_transforms('val')
 MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
 STORE_FLOOR = min(SENSITIVITIES)                                 # boxes stored at score 0.3 or more
 SHIM_NAME = "MultiScaleDeformableAttention"
@@ -51,7 +51,8 @@ EARLY_N = 5                                                      # 14.5: timing 
 CAP_PROBE_S, CAP_DETECT_S = 15 * 60, 60 * 60
 GO_FRACTION = 0.8                                                # finding 5: the GO needs a projection of at most 48 min
 SMOKE_PASSES = 3
-SAFE_GLOBALS = None                                              # finding 4: the checkpoint's pickle globals, registered
+SAFE_GLOBALS = ["collections.OrderedDict", "torch.FloatStorage",  # 14.9: scan_globals on the downloaded file; finding 4
+                "torch._utils._rebuild_tensor_v2"]               # the checkpoint's pickle globals, registered
                                                                  # by the download amendment from scan_globals
 FOOT_SHARE_MARGIN, FOOT_MEDIAN_MARGIN_FT = 0.05, 0.3             # finding 2: the truth-aligned foot check's margins
 DUP_NMS_IOU = 0.7                                                # finding 3: the duplicates sensitivity
@@ -165,25 +166,35 @@ def scan_globals(path) -> list:
                 fh.seek(start)
                 blobs.append(fh.read(end - start))
     found = set()
+    str_ops = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "SHORT_BINSTRING", "BINSTRING", "STRING"}
+    transparent = {"FRAME"}                                  # framing only, no stack effect
     for b in blobs:
-        strings, memo = [], {}
+        memo, pushes, last = {}, [], None                    # pushes: the values of the stack pushes, None if not a str
         for op, arg, pos in pickletools.genops(io.BytesIO(b)):
-            if op.name == "GLOBAL":
+            name = op.name
+            if name in transparent:
+                continue
+            if name == "MEMOIZE":                            # every MEMOIZE counts, whatever it memoizes (fix A)
+                memo[len(memo)] = last
+                continue
+            if name in ("PUT", "BINPUT", "LONG_BINPUT"):
+                memo[int(arg)] = last
+                continue
+            if name in ("GLOBAL", "INST"):
                 found.add(arg.replace(" ", "."))
-            elif op.name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "SHORT_BINSTRING",
-                             "BINSTRING", "STRING"):
-                strings.append(arg)
-            elif op.name == "MEMOIZE" and strings:
-                memo[len(memo)] = strings[-1]
-            elif op.name in ("BINPUT", "LONG_BINPUT", "PUT") and strings:
-                memo[int(arg)] = strings[-1]
-            elif op.name in ("BINGET", "LONG_BINGET", "GET"):
-                if int(arg) in memo:
-                    strings.append(memo[int(arg)])
-            elif op.name == "STACK_GLOBAL":
-                if len(strings) < 2:
-                    raise SystemExit(f"{WHO}: a STACK_GLOBAL whose module and name could not be read")
-                found.add(f"{strings[-2]}.{strings[-1]}")
+                last = None
+            elif name in str_ops:
+                last = arg if isinstance(arg, str) else arg.decode("latin-1")
+            elif name in ("GET", "BINGET", "LONG_BINGET"):
+                last = memo.get(int(arg))
+            elif name == "STACK_GLOBAL":
+                if len(pushes) < 2 or pushes[-1] is None or pushes[-2] is None:
+                    raise SystemExit(f"{WHO}: a STACK_GLOBAL whose module and name are not two plain strings")
+                found.add(f"{pushes[-2]}.{pushes[-1]}")
+                last = None
+            else:
+                last = None
+            pushes.append(last)
     return sorted(found)
 
 
@@ -523,20 +534,36 @@ def gate_probe_passed(out_d: Path) -> dict:
     rec = json.loads((out_d / "iterdetr_probe.json").read_text())
     if rep_.get("passes") is not True:
         raise SystemExit(f"{WHO}: the probe report does not pass; S2-I stopped")
+    if (((rep_.get("checks") or {}).get("timing") or {}).get("go_eligible")) is not True:
+        raise SystemExit(f"{WHO}: the probe's projection is over {GO_FRACTION:.0%} of the cap; no full run (fix B)")
     if rep_.get("boxes_sha256") != rec["boxes_sha256"] or boxes_digest(rec["boxes"]) != rec["boxes_sha256"]:
         raise SystemExit(f"{WHO}: the probe report's boxes_sha256 does not match the stored probe boxes")
     return rec
 
 
+def probe_ran_before() -> list:
+    """Fix C: where a probe has already left a trace: the stored record, the report file, or the report in git
+    history (any branch)."""
+    seen = []
+    if (ref_root() / "c1reach" / "iterdetr_probe.json").exists():
+        seen.append("the stored probe record")
+    if PROBE_REPORT.exists():
+        seen.append("the probe report file")
+    repo = PROBE_REPORT.parents[2]
+    if _git(repo, "log", "--all", "--format=%H", "--", str(PROBE_REPORT.relative_to(repo))).strip():
+        seen.append("the probe report in git history")
+    return seen
+
+
 def cmd_run(args, probe: bool) -> dict:
-    if probe and (ref_root() / "c1reach" / "iterdetr_probe.json").exists():
-        raise SystemExit(f"{WHO}: a probe record exists; the probe runs once (finding 6)")
+    if probe and probe_ran_before():
+        raise SystemExit(f"{WHO}: the probe runs once (finding 6, fix C); found {probe_ran_before()}")
+    probe_rec = None if probe else gate_probe_passed(ref_root() / "c1reach")   # finding 6 and fix B, before any load
     out_d, inp, frames, home, src = _venv_common(probe)
     t0 = time.time()
     detect, versions = load_detector(home)
     t_load = time.time() - t0
     cap = CAP_PROBE_S if probe else CAP_DETECT_S
-    probe_rec = None if probe else gate_probe_passed(out_d)   # 14.5 and finding 6
     boxes, secs, stopped = {}, [], None
     for x in frames:
         if time.time() - t0 > cap:
