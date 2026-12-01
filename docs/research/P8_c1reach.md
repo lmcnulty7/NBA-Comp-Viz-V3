@@ -521,9 +521,13 @@ download wait for Lucien's yes; nothing of CrowdDet's is fetched until then.
   gate. Whether S2-I carries a different control is for section 14, written before any S2-I number and labelled as
   shaped by this diagnosis.
 
-## 14. Stage 2, S2-I: Iter-Deformable-DETR (DRAFT, 2026-12-01, after 13.11; not registered)
+## 14. Stage 2, S2-I: Iter-Deformable-DETR (registered 2026-12-01; written after 13.11)
 
-Status: a draft for the design review. Nothing in this section is registered, cloned, downloaded or built. Every fact
+Registration (added 2026-12-01 at the ml-review): the lead's GO for the weights download, after the code check of
+b057363a (2026-12-01, about 15:02 Pacific), registered 14.1 to 14.8. 14.9 and 14.10 are dated amendments made before
+the probe; 14.11 is the result. The status paragraph below is kept as written for the design review.
+
+Status (as written for the design review): a draft for the design review. Nothing in this section is registered, cloned, downloaded or built. Every fact
 about the code was read from the pinned commit's files on GitHub, with nothing run. The parts marked "shaped by the
 S2-C probe diagnosis (13.11)" were written after S2-C's probe failed and after its post hoc diagnosis was read. All of
 this section is written before any S2-I number. Runner: tools/p8_c1reach_s2i.py, with tests in
@@ -802,7 +806,11 @@ before any S2-I number).**
   (c1reach/iterdetr_probe_load.json for the probe) before load_state_dict can raise, on success too. The load section
   of the probe record lists the drop among its exceptions.
 - Checked once under the lock without the probe ("p8 c1reach s2i key check", 2 s; built model and checkpoint keys
-  only, no frame read and no detection): 0 missing, 12 unexpected, 12 dropped, ok. Neither of 14.4's other two load
+  only, no frame read and no detection): 0 missing, 12 unexpected, 12 dropped, ok. It ran as a one-off command,
+  not in the repository, from the S2-I venv inside `python3 -m export.heavy --name "p8 c1reach s2i key check" --`:
+  `python -c` calling check_source, build_from_clone, load_checkpoint and plan_load from tools.p8_c1reach_s2i at
+  5a385bdb, and printing the plan's counts. The probe's committed load_record (in p8_c1reach_s2i_probe.json)
+  reproduces it (0 missing, 12 unexpected, 12 dropped, ok) and supersedes it (ml-review minor 4). Neither of 14.4's other two load
   exceptions is used.
 - Tests: the exact 12 are dropped and loaded strictly; a 13th unexpected key stops; a missing key stops; part of the
   12 stops; the record holds the lists in every case.
@@ -810,9 +818,15 @@ before any S2-I number).**
   loading again, S2-I stops for good.
 
 **14.11 Result (2026-12-01; the full run after the lead's GO at 127fd67b; record reports/research/p8_c1reach_s2i.json).**
-- The run: detect once under the lock ("p8 c1reach s2i detect", 925 lock s, peak 2.3 GB) on all 775 frames. It took
-  1.187 s per frame, and the 120 probe frames reproduced the stored probe boxes exactly. The report ran on the system
-  python in 19 s. Values below are rounded from the record to the digits shown.
+- The run: detect once under the lock on all 775 frames, at 1.187 s per frame, and the 120 probe frames reproduced the
+  stored probe boxes exactly.
+  - Sources: the per-frame time comes from the stored detect record (c1reach/iterdetr.json), copied into the record's
+    "detect" block by a report rerun that changed nothing else. The lock time ("p8 c1reach s2i detect", 925 lock s,
+    peak 2.3 GB) and the probe's (127 lock s, peak 2.4 GB) come from the lock's terminal output. So does the report's
+    19 s, from the shell's timer.
+  - Commits: the probe ran from baf673fd and the full run from 127fd67b. From this point on, every venv record carries
+    runner_commit, the repository's HEAD at run time (ml-review minor 5).
+  - Values below are rounded from the record to the digits shown.
 - The control gate, part A over all 775 frames: 4,939 of 5,057 r23 hits = 0.977, window-cluster interval
   [0.972, 0.981]. Bar 0.90: passes, so 13.8's reading is read.
 - The reading, exactly as final_action gives it: **"kill: the CrowdHuman-detector line is closed for these
@@ -864,3 +878,12 @@ before any S2-I number).**
 - Beside: S2-C failed at its probe and stopped (13.11, reports/research/p8_c1reach_stage2_probe.json). S2-I is
   reported beside it, never as its rescue.
 - held-out data: hou_cle_2016 unspent; gsw_sac_2015 not used.
+
+**14.12 Post hoc counts (2026-12-01; not part of the registered reading; from the stored records, no new
+detection).**
+- Of the 904 sampled headline misses, the r23 floor reaches 32 and the held teacher 306; 594 remain.
+- S2-I alone, at 0.5 and court-kept, reaches 188 of the 904, fewer than the teacher.
+- Of the 594 the teacher and floor leave, S2-I alone reaches 40 (6.7 percent). 16 of those (2.7 percent) survive into
+  the union increment. The other 24 are lost where a teacher box overlaps at IoU 0.5 or more, or in the union's one-to-one
+  assignment.
+- 13.0's prior put the need at about 49 percent of those misses. This is post hoc and does not change the reading.

@@ -142,6 +142,14 @@
  },
  "frames": 775,
  "seconds": 922.7,
+ "detect": {
+  "seconds_per_frame": 1.187,
+  "projected_full_s": 922.0,
+  "seconds_load": 2.1,
+  "boxes_sha256": "e0106ae24149c0b09a0222ce4ebca6c0a4e877cc337689c0a5ec8983415ad2dd",
+  "probe_reproduced": 120,
+  "from": "the stored detect record c1reach/iterdetr.json (minor 3)"
+ },
  "score": 0.5,
  "main": {
   "headline_increment": {

@@ -1,5 +1,6 @@
 """tools/p8_c1reach_s2i.py: stage 2 of the C1 reach audit, S2-I, Iter-Deformable-DETR (docs/research/P8_c1reach.md
-section 14, a DRAFT until the lead registers it). Report only: nothing is fitted, tuned or trained. It reuses stage 1's
+section 14, registered 2026-12-01 with the lead's GO for the weights download after the code check of b057363a; 14.9
+and 14.10 are dated amendments made before the probe). Report only: nothing is fitted, tuned or trained. It reuses stage 1's
 775 stored frames, inputs and teacher boxes, and S2-C's scoring helpers (tools.p8_c1reach_s2) unchanged.
 
     B3  <the S2-I venv python> -m tools.p8_c1reach_s2i probe     inside the lock: the spread sample (14.5), timed
@@ -11,8 +12,9 @@ The venv steps import nothing from the repository but this file and tools.p8_c1r
 root and V3_ITERDETR_HOME for the S2-I folder: src/ (a clone at ITER_COMMIT, kept clean), weights/, and torch_home/
 (an empty folder that must stay empty: nothing is downloaded). The compiled MultiScaleDeformableAttention op cannot be
 built or run on the Mac CPU (14.3), so install_shim() registers a stand-in module whose forward calls the clone's own
-ms_deform_attn_core_pytorch; the clone itself is never edited. Nothing here runs until section 14 is registered and the
-weights' SHA-256 and size are set by a dated amendment.
+ms_deform_attn_core_pytorch; the clone itself is never edited. The weights' SHA-256, size and pickle globals are set
+by the dated amendment 14.9. Every venv record carries runner_commit, the repository's HEAD at run time (ml-review
+minor 5, from 2026-12-01 on).
 """
 
 from __future__ import annotations
@@ -500,6 +502,13 @@ def load_detector(home: Path, record_path: Path):
     return detect, {**_versions(b), "load": load}
 
 
+def runner_commit() -> dict:
+    """ml-review minor 5: the repository commit the runner ran from, and whether the worktree had local changes."""
+    repo = PROBE_REPORT.parents[2]
+    return {"head": _git(repo, "rev-parse", "HEAD").strip(),
+            "dirty": bool(_git(repo, "status", "--porcelain", "--", "tools", "tests").strip())}
+
+
 def cmd_smoke(args) -> dict:
     """Step 1 of the design review (2026-12-01): the build through build_from_clone with random weights, no weights
     file and no frame read, and timed forward passes on a random 3 x 750 x 1333 tensor. Inside the lock."""
@@ -527,7 +536,8 @@ def cmd_smoke(args) -> dict:
         raise SystemExit(f"{WHO}: the clone changed during the smoke")
     per = float(np.median(secs))
     out = {"what": "P8 C1 reach S2-I build smoke (design review step 1): random weights, a random 3 x 750 x 1333 "
-                   "tensor, no weights file and no frame read", "source": src, "versions": _versions(b),
+                   "tensor, no weights file and no frame read", "runner_commit": runner_commit(), "source": src,
+           "versions": _versions(b),
            "threads": THREADS, "device": "cpu", "seconds_build": round(t_build, 1),
            "seconds_per_pass": [round(v, 2) for v in secs], "median_s": round(per, 2),
            "budget_s_per_frame": round(CAP_DETECT_S / 775, 2), "go_budget_s_per_frame": round(GO_FRACTION * CAP_DETECT_S / 775, 2),
@@ -613,8 +623,8 @@ def cmd_run(args, probe: bool) -> dict:
         raise SystemExit(f"{WHO}: the clone changed during the run")
     per = float(np.mean(secs)) if secs else None
     out = {"what": f"P8 C1 reach stage 2 (S2-I, Iter-Deformable-DETR), {'the probe' if probe else 'every stored frame'}",
-           "inputs_head": inp["head"], "source": src, "versions": versions, "threads": THREADS, "device": "cpu",
-           "sample_seed": SAMPLE_SEED if probe else None, "frames_planned": len(frames), "frames": len(boxes),
+           "inputs_head": inp["head"], "runner_commit": runner_commit(), "source": src, "versions": versions,
+           "threads": THREADS, "device": "cpu", "sample_seed": SAMPLE_SEED if probe else None, "frames_planned": len(frames), "frames": len(boxes),
            "stopped_on_time": stopped, "seconds_load": round(t_load, 1),
            "seconds_per_frame": round(per, 3) if per else None,
            "projected_full_s": round(per * len(inp["frames"]) + t_load, 0) if per else None,
@@ -897,6 +907,11 @@ def cmd_report(args) -> dict:
                        "report only; reported beside S2-C, never as its rescue", "beside": BESIDE,
                "inputs_head": inp["head"],
                "source": rec["source"], "versions": rec["versions"], "frames": rec["frames"], "seconds": rec["seconds"],
+               "detect": {"seconds_per_frame": rec["seconds_per_frame"], "projected_full_s": rec["projected_full_s"],
+                          "seconds_load": rec["seconds_load"], "boxes_sha256": rec["boxes_sha256"],
+                          "probe_reproduced": len(rec["probe_reproduced"]),
+                          "from": "the stored detect record c1reach/iterdetr.json (minor 3)",
+                          **({"runner_commit": rec["runner_commit"]} if "runner_commit" in rec else {})},
                "score": SCORE, "main": main, "sensitivities": sens,
                "union_baseline": {k: round(v, 5) for k, v in ub.items()},
                "bars": {"registered": S2.bars(round(ub["gap"], 4)), "sensitivity": S2.bars(S2.LARGER_GAP)},
