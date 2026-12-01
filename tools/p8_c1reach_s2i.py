@@ -749,6 +749,8 @@ def cmd_report(args) -> dict:
         a = {"hits": 0, "found": 0, "margins": []}
         ta = {"hits": 0, "found": 0}
         fp = []
+        cost = {k: {"boxes": 0, "ghosts": 0, "duplicates": 0} for k in ("s2i", "teacher")}
+        nb = {"before_court": 0, "after_court": 0}
         foot = foot_t = 0
         per_w = {}
         for x in frames_:
@@ -764,6 +766,10 @@ def cmd_report(args) -> dict:
             ta["hits"] += ct["hits"]; ta["found"] += ct["found"]
             foot += st["hits_reached_crowd"]; foot_t += C.frame_stats(x, tea["boxes"][key])["hits_reached"]
             fp += foot_pairs(x, rec["boxes"][key], tea["boxes"][key])
+            for k, kk in (("s2i", "crowd"), ("teacher", "teacher")):
+                for f in ("boxes", "ghosts", "duplicates"):
+                    cost[k][f] += st["cost"][kk][f]
+            nb["before_court"] += st["crowd_boxes_before_court"]; nb["after_court"] += st["crowd_boxes_after_court"]
             pw = per_w.setdefault(x["window"], [0, 0])
             pw[0] += ca["hits"]; pw[1] += ca["found"]
         h = a["hits"]
@@ -779,6 +785,9 @@ def cmd_report(args) -> dict:
                                                round(float(np.quantile(reps, 0.975)), 4)] if reps else None,
                            "passes": bool(h) and a["found"] / h >= CTRL_MIN},
                 "foot_check": foot_check(fp),
+                "per_frame": {"frames": len(frames_),
+                              "s2i_boxes_before_court": nb["before_court"] / max(1, len(frames_)),
+                              **{f"{k}_{f}": cost[k][f] / max(1, len(frames_)) for k in cost for f in cost[k]}},
                 "reported": {"foot_gate_reach": foot / h if h else None,
                              "foot_gate_reach_held_teacher": foot_t / h if h else None,
                              "part_A_held_teacher": ta["found"] / ta["hits"] if ta["hits"] else None,
@@ -803,6 +812,7 @@ def cmd_report(args) -> dict:
                              "passes": timing_ok,
                              "go_eligible": bool(timing_ok and rec["projected_full_s"] <= GO_FRACTION * CAP_DETECT_S)},
                   "foot_check_reported": ctl["foot_check"],
+                  "per_frame_reported": ctl["per_frame"],
                   "every_frame_has_boxes": bool(rec["boxes_per_frame"]) and all(k > 0 for k in rec["boxes_per_frame"]),
                   "shim": v["shim"]["check"]["equal"], "shim_naive": v["shim"]["check"]["naive"]["passes"],
                   "clone_clean_after": rec["clone_clean_after"],
