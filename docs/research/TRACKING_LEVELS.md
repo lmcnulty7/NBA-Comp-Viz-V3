@@ -65,9 +65,10 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    row is truth-side is not shown either way (D212); window time offsets vary beyond noise but P-ii barely follows.
    NMS threshold arm inconclusive at its pilot (D209). The detector stage is the main no-box loss on all misses, 0.69
    (D211). The held teacher reaches 0.316 of the C1 misses (D216). CrowdDet (S2-C) failed its probe's positive
-   control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Next: S2-I,
-   Iter-Deformable-DETR on the Mac CPU (D219 (2)), in design review. Lucien chose option (e) for the Level 2 targets:
-   finish this label audit, then decide the targets (D219 (3)). A detector recall arm stays paused under D183 until a
+   control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Iter-Deformable-DETR
+   (S2-I) reads kill: headline increment -0.0003 on cha against a ceiling of -0.0087 (D221). The CrowdHuman-detector
+   line is closed for these sources and the label audit is finished, so the Level 2 targets go back to Lucien
+   (D219 (3), option (e)). A detector recall arm stays paused under D183 until a
    new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
@@ -130,6 +131,10 @@ method) if a new full-game collection appears.
 
 ## Lessons and priors
 
+- An out-of-domain detector that finds the same people is not a new label source. Iter-Deformable-DETR boxed 0.977
+  of r23's hits yet reached about 7 percent of the misses the in-domain teacher leaves, with 27 ghosts per frame
+  (D221, post hoc counts in 14.12). A build smoke without weights and a key check before the probe catch load
+  problems for minutes of lock time (D221).
 - A positive control is a measurement too. S2-C's control drew 5 consecutive frames from one window, where r23's
   feet sat just inside the 2.5 ft gate, so a detector with near-identical boxes failed it (D220). Spread a control's
   frames over windows and games, size it for its bar, and check the reference hits' margin to any distance gate
