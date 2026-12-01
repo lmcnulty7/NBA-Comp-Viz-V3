@@ -848,6 +848,7 @@ def cmd_report(args) -> dict:
                   "load_exceptions": v["load"]["exceptions"]}
         out = {"what": "P8 C1 reach stage 2 probe (S2-I, Iter-Deformable-DETR); checks and timing, reach not scored",
                "beside": BESIDE, "source": rec["source"], "versions": v, "boxes_sha256": rec["boxes_sha256"],
+               "load_record": json.loads((out_d / "iterdetr_probe_load.json").read_text()),   # 14.10, committed here
                "checks": checks}
         out["passes"] = bool(timing_ok and sample_ok and checks["sample"]["enough_hits"] and ctl["part_A"]["passes"]
                              and checks["every_frame_has_boxes"] and checks["shim"] and checks["shim_naive"]
