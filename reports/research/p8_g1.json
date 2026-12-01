@@ -66,6 +66,17 @@
     }
    },
    "P_share_of_ghosts": 0.5694733710205296,
+   "A_subflags": {
+    "a1": 125,
+    "a1+a2": 99,
+    "a1+a2+a3": 16,
+    "a1+a3": 7,
+    "a2": 94,
+    "a2+a3": 3,
+    "a3": 63
+   },
+   "collect_seconds": 75.1,
+   "watch_files": 1036,
    "A_collateral_share_of_non_ghost_boxes": 0.19254369260716855,
    "ghost_track_frames_quantiles_10_50_90": [
     2.0,
@@ -73,10 +84,10 @@
     15.0
    ],
    "git": {
-    "head": "ef96539f92874b1814796270ab966a4bd955c26e",
+    "head": "8da84170945defad0654caf0e67ace9f8f65a434",
     "tools_and_sportvu_clean": true
    },
-   "seconds": 46.0
+   "seconds": 75.1
   },
   "gsw_bkn_2015": {
    "shares": {
@@ -143,6 +154,17 @@
     }
    },
    "P_share_of_ghosts": 0.585257829800696,
+   "A_subflags": {
+    "a1": 112,
+    "a1+a2": 108,
+    "a1+a2+a3": 5,
+    "a1+a3": 6,
+    "a2": 58,
+    "a2+a3": 4,
+    "a3": 31
+   },
+   "collect_seconds": 52.8,
+   "watch_files": 1181,
    "A_collateral_share_of_non_ghost_boxes": 0.18703336567258616,
    "ghost_track_frames_quantiles_10_50_90": [
     2.0,
@@ -150,10 +172,10 @@
     17.0
    ],
    "git": {
-    "head": "ef96539f92874b1814796270ab966a4bd955c26e",
+    "head": "8da84170945defad0654caf0e67ace9f8f65a434",
     "tools_and_sportvu_clean": true
    },
-   "seconds": 48.0
+   "seconds": 52.8
   }
  },
  "pooled": {
