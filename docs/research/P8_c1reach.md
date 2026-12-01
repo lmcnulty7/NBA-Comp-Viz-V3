@@ -808,3 +808,59 @@ before any S2-I number).**
   12 stops; the record holds the lists in every case.
 - This load failure counts as the probe infrastructure's one retry (the lead's ruling). If the next attempt stops at
   loading again, S2-I stops for good.
+
+**14.11 Result (2026-12-01; the full run after the lead's GO at 127fd67b; record reports/research/p8_c1reach_s2i.json).**
+- The run: detect once under the lock ("p8 c1reach s2i detect", 925 lock s, peak 2.3 GB) on all 775 frames. It took
+  1.187 s per frame, and the 120 probe frames reproduced the stored probe boxes exactly. The report ran on the system
+  python in 19 s. Values below are rounded from the record to the digits shown.
+- The control gate, part A over all 775 frames: 4,939 of 5,057 r23 hits = 0.977, window-cluster interval
+  [0.972, 0.981]. Bar 0.90: passes, so 13.8's reading is read.
+- The reading, exactly as final_action gives it: **"kill: the CrowdHuman-detector line is closed for these
+  sources"**.
+  - 13.8's reading before the 14.8 checks is the same kill, under the 0.0021 gap and under the 0.0069 sensitivity.
+  - The foot check is not flagged, so the kill stands as read.
+  - Under NMS 0.7 the action is the same kill.
+- The headline increment on C1a_other plus C1c, the union over the held teacher and the r23 floor:
+
+  | Game | Point | Joint interval | f-only interval |
+  |---|---|---|---|
+  | gsw_cha_2016 | -0.0003 | [-0.00057, -0.00009] | [-0.00039, -0.0002] |
+  | gsw_bkn_2015 | -0.00085 | [-0.00183, -0.00012] | [-0.00101, -0.00067] |
+  | Pooled | -0.00058 | [-0.00108, -0.00019] | [-0.00067, -0.00047] |
+
+  The zones, on gsw_cha_2016's point:
+  - under the 0.0021 gap (kill -0.0021, bar -0.0042), -0.0003 is above the kill line: kill;
+  - under 0.0069 (kill -0.0069, bar -0.0090): kill.
+  - The all-placement and all-presence bounds on gsw_cha_2016 are -0.00022 and -0.00034.
+- Apart, C1b plus C1a_own: gsw_cha_2016 -0.00005 [-0.00015, 0.0], gsw_bkn_2015 -0.00008 [-0.00028, 0.0], pooled
+  -0.00007.
+- Population loss: headline 0 of 3,006 misses lost to windows with no sampled miss; apart 61 of 378. Sampled
+  increment reaches: headline 16, apart 3.
+- H per population (13.9: a source reaching every headline miss the floor and teacher leave): gsw_cha_2016 -0.00868
+  [-0.01183, -0.00587], gsw_bkn_2015 -0.01537, pooled -0.01208. This is the ceiling the increment is read against.
+- Union losses (misses the teacher reached that the union loses): 0 in every subclass.
+- The ghost bar: in-court ghost-proxy boxes per frame, held teacher 1.81, S2-I at 0.5 26.82, union 26.79, against a
+  bar of 2 x 1.81. ghost_ok is false. Duplicates (in-frame players with two or more feet within 2.5 ft), totals over
+  775 frames: teacher 540, S2-I 477, union 646. The kill comes first in 13.8's order, so the ghost failure does not
+  set the action.
+- Sensitivities, all reported only:
+
+  | Sensitivity | gsw_cha_2016 point | Interval | Pooled | ghost_ok | Union ghosts per frame |
+  |---|---|---|---|---|---|
+  | Referee mask | -0.0003 | [-0.00057, -0.00009] | -0.00058 | false | 24.68 |
+  | Score 0.3 | -0.00034 | n/a | -0.00064 | false | 30.90 |
+  | Score 0.7 | -0.00025 | n/a | -0.00046 | false | 22.85 |
+  | NMS 0.7 | -0.0003 | [-0.00057, -0.00009] | -0.00058 | false | 26.57 |
+
+  Under NMS 0.7 the reading is the same kill. dup_increments: 0 of the 19 sampled increment reaches (headline and
+  apart) come from an S2-I box overlapping another union box assigned to a different player.
+- The 14.8 foot check, on 4,926 hits that both find at box level: the share within 2.5 ft is S2-I 0.923 and teacher
+  0.955 (a difference of 0.032, margin 0.05). The median distance is 1.287 against 1.164 ft (a difference of 0.123,
+  margin 0.3). Not flagged.
+- Reported beside part A: the foot-gate one-to-one reach of r23's hits is S2-I 0.904, union 0.956 and teacher 0.955
+  (13.9's absolute 0.90 would pass). The held teacher's part A is 0.995. Gate margins of r23's hits: quantiles
+  10/50/90 are 0.39, 1.31 and 2.08 ft, with 0.073 within 0.3 ft. S2-I at 0.5: 178.3 boxes per frame before the court
+  filter and 34.5 after.
+- Beside: S2-C failed at its probe and stopped (13.11, reports/research/p8_c1reach_stage2_probe.json). S2-I is
+  reported beside it, never as its rescue.
+- held-out data: hou_cle_2016 unspent; gsw_sac_2015 not used.

@@ -1,0 +1,1015 @@
+{
+ "what": "P8 C1 reach stage 2 (S2-I, Iter-Deformable-DETR; docs/research/P8_c1reach.md section 14); report only; reported beside S2-C, never as its rescue",
+ "beside": {
+  "S2-C": "reports/research/p8_c1reach_stage2_probe.json",
+  "status": "S2-C failed at its probe and stopped (P8_c1reach.md 13.11); S2-I is reported beside it, never as its rescue"
+ },
+ "inputs_head": "e75c01524cb074c96dfdbd774ef3ad9f9b556087",
+ "source": {
+  "commit": "15b909e267cd73fa23d6ac17ba0eb6da41a9e22d",
+  "safe_globals": [
+   "collections.OrderedDict",
+   "torch.FloatStorage",
+   "torch._utils._rebuild_tensor_v2"
+  ],
+  "weights_sha256": "6936fddb0d06677b73d54556643e955226f2c0bc2b64e30b70babc70968ff66b",
+  "weights_size": 153959023,
+  "weights_path": "weights/iter-d-detr.pth"
+ },
+ "versions": {
+  "torch": "2.15.0",
+  "torchvision": "0.29.2",
+  "pillow": "13.0.0",
+  "scipy": "1.18.1",
+  "numpy": "2.5.5",
+  "python": "3.13.3",
+  "flags": [
+   "--num_queries",
+   "1000",
+   "--with_box_refine",
+   "--aps",
+   "1",
+   "--batch_size",
+   "1",
+   "--device",
+   "cpu"
+  ],
+  "transform": {
+   "short": 800,
+   "max": 1333,
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ]
+  },
+  "store_floor": 0.3,
+  "shim": {
+   "module": "MultiScaleDeformableAttention",
+   "routes_to": "ops.functions.ms_deform_attn_func.ms_deform_attn_core_pytorch",
+   "check": {
+    "equal": true,
+    "shape": [
+     1,
+     5,
+     8
+    ],
+    "seed": 0,
+    "naive": {
+     "max_abs_diff": 2.8593477874316875e-07,
+     "atol": 1e-05,
+     "passes": true,
+     "seed": 1,
+     "locations": [
+      -0.2,
+      1.2
+     ]
+    }
+   }
+  },
+  "placeholders": {
+   "torchvision.ops.misc._NewEmptyTensorOp": "placeholder, raises if called",
+   "timm.models.layers": "stub: DropPath, to_2tuple, trunc_normal_ raise on use"
+  },
+  "config": {
+   "score_thr": 0.7,
+   "floor_thr": 0.05,
+   "iou_thr": 0.4,
+   "ign_thr": 0.7,
+   "watershed": 5,
+   "iter_nums": 1
+  },
+  "rectified_attention": 0,
+  "module_files": {
+   "config": "config.py",
+   "misc": "util/misc.py",
+   "box_ops": "util/box_ops.py",
+   "detr.deformable_detr": "detr/deformable_detr.py",
+   "detr.deformable_transformer": "detr/deformable_transformer.py",
+   "detr.backbone": "detr/backbone.py",
+   "detr.swin_transformer": "detr/swin_transformer.py",
+   "detr.ra": "detr/ra.py",
+   "ops.modules.ms_deform_attn": "lib/ops/modules/ms_deform_attn.py",
+   "ops.functions.ms_deform_attn_func": "lib/ops/functions/ms_deform_attn_func.py",
+   "transforms": "lib/datasets/transforms.py"
+  },
+  "load": {
+   "method": "torch.load(weights_only=True, map_location=cpu)",
+   "key": "model",
+   "strict": true,
+   "exceptions": [
+    "12 keys of the unused sixth box head dropped before the strict load (14.10)"
+   ],
+   "dropped_keys": [],
+   "checkpoint_keys": [
+    "model"
+   ],
+   "head5_dropped": [
+    "bbox_embed.5.layers.0.bias",
+    "bbox_embed.5.layers.0.weight",
+    "bbox_embed.5.layers.1.bias",
+    "bbox_embed.5.layers.1.weight",
+    "bbox_embed.5.layers.2.bias",
+    "bbox_embed.5.layers.2.weight",
+    "transformer.decoder.bbox_embed.5.layers.0.bias",
+    "transformer.decoder.bbox_embed.5.layers.0.weight",
+    "transformer.decoder.bbox_embed.5.layers.1.bias",
+    "transformer.decoder.bbox_embed.5.layers.1.weight",
+    "transformer.decoder.bbox_embed.5.layers.2.bias",
+    "transformer.decoder.bbox_embed.5.layers.2.weight"
+   ],
+   "missing": [],
+   "unexpected": [
+    "bbox_embed.5.layers.0.bias",
+    "bbox_embed.5.layers.0.weight",
+    "bbox_embed.5.layers.1.bias",
+    "bbox_embed.5.layers.1.weight",
+    "bbox_embed.5.layers.2.bias",
+    "bbox_embed.5.layers.2.weight",
+    "transformer.decoder.bbox_embed.5.layers.0.bias",
+    "transformer.decoder.bbox_embed.5.layers.0.weight",
+    "transformer.decoder.bbox_embed.5.layers.1.bias",
+    "transformer.decoder.bbox_embed.5.layers.1.weight",
+    "transformer.decoder.bbox_embed.5.layers.2.bias",
+    "transformer.decoder.bbox_embed.5.layers.2.weight"
+   ]
+  }
+ },
+ "frames": 775,
+ "seconds": 922.7,
+ "score": 0.5,
+ "main": {
+  "headline_increment": {
+   "gsw_cha_2016": {
+    "point": -0.0003,
+    "all_plc": -0.00022,
+    "all_pres": -0.00034,
+    "interval": [
+     -0.00057,
+     -9e-05
+    ],
+    "f_only_interval": [
+     -0.00039,
+     -0.0002
+    ]
+   },
+   "gsw_bkn_2015": {
+    "point": -0.00085,
+    "all_plc": -0.00052,
+    "all_pres": -0.00085,
+    "interval": [
+     -0.00183,
+     -0.00012
+    ],
+    "f_only_interval": [
+     -0.00101,
+     -0.00067
+    ]
+   },
+   "pooled": {
+    "point": -0.00058,
+    "all_plc": -0.00037,
+    "all_pres": -0.0006,
+    "interval": [
+     -0.00108,
+     -0.00019
+    ],
+    "f_only_interval": [
+     -0.00067,
+     -0.00047
+    ]
+   }
+  },
+  "apart_increment": {
+   "gsw_cha_2016": {
+    "point": -5e-05,
+    "all_plc": -3e-05,
+    "all_pres": -5e-05,
+    "interval": [
+     -0.00015,
+     0.0
+    ],
+    "f_only_interval": [
+     -7e-05,
+     -3e-05
+    ]
+   },
+   "gsw_bkn_2015": {
+    "point": -8e-05,
+    "all_plc": -5e-05,
+    "all_pres": -8e-05,
+    "interval": [
+     -0.00028,
+     0.0
+    ],
+    "f_only_interval": [
+     -0.0001,
+     -7e-05
+    ]
+   },
+   "pooled": {
+    "point": -7e-05,
+    "all_plc": -4e-05,
+    "all_pres": -7e-05,
+    "interval": [
+     -0.00017,
+     0.0
+    ],
+    "f_only_interval": [
+     -8e-05,
+     -5e-05
+    ]
+   }
+  },
+  "H_per_population": {
+   "gsw_cha_2016": {
+    "point": -0.00868,
+    "all_plc": -0.00699,
+    "all_pres": -0.01059,
+    "interval": [
+     -0.01183,
+     -0.00587
+    ],
+    "f_only_interval": [
+     -0.01084,
+     -0.00649
+    ]
+   },
+   "gsw_bkn_2015": {
+    "point": -0.01537,
+    "all_plc": -0.01134,
+    "all_pres": -0.01848,
+    "interval": [
+     -0.01974,
+     -0.01142
+    ],
+    "f_only_interval": [
+     -0.01748,
+     -0.013
+    ]
+   },
+   "pooled": {
+    "point": -0.01208,
+    "all_plc": -0.0092,
+    "all_pres": -0.0146,
+    "interval": [
+     -0.01464,
+     -0.00953
+    ],
+    "f_only_interval": [
+     -0.01359,
+     -0.01044
+    ]
+   }
+  },
+  "union_losses_sampled": {
+   "C1a_other": 0,
+   "C1c": 0,
+   "C1b": 0,
+   "C1a_own": 0
+  },
+  "population_loss": {
+   "headline": {
+    "lost": 0,
+    "of": 3006
+   },
+   "apart": {
+    "lost": 61,
+    "of": 378
+   }
+  },
+  "increment_sampled": {
+   "headline": 16,
+   "apart": 3
+  },
+  "crowd_boxes": {
+   "before_court": 138205,
+   "after_court": 26766
+  },
+  "cost_rows": {
+   "crowd": {
+    "boxes": 26766,
+    "ghosts": 20783,
+    "near_no_player": 21391,
+    "duplicates": 477
+   },
+   "union": {
+    "boxes": 27335,
+    "ghosts": 20762,
+    "near_no_player": 21374,
+    "duplicates": 646
+   },
+   "teacher": {
+    "boxes": 7628,
+    "ghosts": 1402,
+    "near_no_player": 1898,
+    "duplicates": 540
+   }
+  },
+  "ghosts_per_frame": {
+   "crowd": 26.816774193548387,
+   "union": 26.789677419354838,
+   "teacher": 1.8090322580645162
+  },
+  "ghost_ok": false,
+  "foot_gate_control_reported": {
+   "r23_hits": 5057,
+   "union_reached": 4835,
+   "crowd_reached": 4574,
+   "share_union": 0.9561004548151077,
+   "share_crowd": 0.9044888273680047,
+   "passes": true
+  },
+  "control": {
+   "part_A": {
+    "r23_hits": 5057,
+    "found": 4939,
+    "share": 0.9766660075143365,
+    "window_interval": [
+     0.972,
+     0.981
+    ],
+    "passes": true
+   },
+   "foot_check": {
+    "hits": 4926,
+    "share_within_2.5_s2i": 0.9229,
+    "share_within_2.5_teacher": 0.9553,
+    "median_ft_s2i": 1.287,
+    "median_ft_teacher": 1.164,
+    "flag": false
+   },
+   "per_frame": {
+    "frames": 775,
+    "s2i_boxes_before_court": 178.32903225806453,
+    "s2i_boxes": 34.53677419354839,
+    "s2i_ghosts": 26.816774193548387,
+    "s2i_duplicates": 0.6154838709677419,
+    "teacher_boxes": 9.84258064516129,
+    "teacher_ghosts": 1.8090322580645162,
+    "teacher_duplicates": 0.6967741935483871
+   },
+   "reported": {
+    "foot_gate_reach": 0.9044888273680047,
+    "foot_gate_reach_held_teacher": 0.9553094720189836,
+    "part_A_held_teacher": 0.9948586118251928,
+    "would_pass_13_9": true,
+    "gate_margin_ft": {
+     "share_within_0.3": 0.072968162942456,
+     "quantiles_10_50_90": [
+      0.394,
+      1.307,
+      2.078
+     ]
+    }
+   }
+  },
+  "reading_13_8": {
+   "action": "kill: the CrowdHuman-detector line is closed for these sources",
+   "under gap 0.0021": "kill: the CrowdHuman-detector line is closed for these sources",
+   "sensitivity, gap 0.0069": "kill: the CrowdHuman-detector line is closed for these sources"
+  },
+  "reading": {
+   "action": "kill: the CrowdHuman-detector line is closed for these sources",
+   "before_checks": "kill: the CrowdHuman-detector line is closed for these sources",
+   "foot_check_flag": false,
+   "nms_action": "kill: the CrowdHuman-detector line is closed for these sources"
+  },
+  "increments_on_overlapping_boxes": {
+   "increments": 19,
+   "such": 0
+  }
+ },
+ "sensitivities": {
+  "nms_0.7": {
+   "headline_increment": {
+    "gsw_cha_2016": {
+     "point": -0.0003,
+     "all_plc": -0.00022,
+     "all_pres": -0.00034,
+     "interval": [
+      -0.00057,
+      -9e-05
+     ],
+     "f_only_interval": [
+      -0.00039,
+      -0.0002
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -0.00085,
+     "all_plc": -0.00052,
+     "all_pres": -0.00085,
+     "interval": [
+      -0.00183,
+      -0.00012
+     ],
+     "f_only_interval": [
+      -0.00101,
+      -0.00067
+     ]
+    },
+    "pooled": {
+     "point": -0.00058,
+     "all_plc": -0.00037,
+     "all_pres": -0.0006,
+     "interval": [
+      -0.00108,
+      -0.00019
+     ],
+     "f_only_interval": [
+      -0.00067,
+      -0.00047
+     ]
+    }
+   },
+   "apart_increment": {
+    "gsw_cha_2016": {
+     "point": -5e-05,
+     "all_plc": -3e-05,
+     "all_pres": -5e-05,
+     "interval": [
+      -0.00015,
+      0.0
+     ],
+     "f_only_interval": [
+      -7e-05,
+      -3e-05
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -8e-05,
+     "all_plc": -5e-05,
+     "all_pres": -8e-05,
+     "interval": [
+      -0.00028,
+      0.0
+     ],
+     "f_only_interval": [
+      -0.0001,
+      -7e-05
+     ]
+    },
+    "pooled": {
+     "point": -7e-05,
+     "all_plc": -4e-05,
+     "all_pres": -7e-05,
+     "interval": [
+      -0.00017,
+      0.0
+     ],
+     "f_only_interval": [
+      -8e-05,
+      -5e-05
+     ]
+    }
+   },
+   "H_per_population": {
+    "gsw_cha_2016": {
+     "point": -0.00868,
+     "all_plc": -0.00699,
+     "all_pres": -0.01059,
+     "interval": [
+      -0.01183,
+      -0.00587
+     ],
+     "f_only_interval": [
+      -0.01084,
+      -0.00649
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -0.01537,
+     "all_plc": -0.01134,
+     "all_pres": -0.01848,
+     "interval": [
+      -0.01974,
+      -0.01142
+     ],
+     "f_only_interval": [
+      -0.01748,
+      -0.013
+     ]
+    },
+    "pooled": {
+     "point": -0.01208,
+     "all_plc": -0.0092,
+     "all_pres": -0.0146,
+     "interval": [
+      -0.01464,
+      -0.00953
+     ],
+     "f_only_interval": [
+      -0.01359,
+      -0.01044
+     ]
+    }
+   },
+   "union_losses_sampled": {
+    "C1a_other": 0,
+    "C1c": 0,
+    "C1b": 0,
+    "C1a_own": 0
+   },
+   "population_loss": {
+    "headline": {
+     "lost": 0,
+     "of": 3006
+    },
+    "apart": {
+     "lost": 61,
+     "of": 378
+    }
+   },
+   "increment_sampled": {
+    "headline": 16,
+    "apart": 3
+   },
+   "positive_control": {
+    "r23_hits": 5057,
+    "union_reached": 4835,
+    "crowd_reached": 4574,
+    "share_union": 0.9561004548151077,
+    "share_crowd": 0.9044888273680047,
+    "passes": true
+   },
+   "crowd_boxes": {
+    "before_court": 137071,
+    "after_court": 26585
+   },
+   "cost_rows": {
+    "crowd": {
+     "boxes": 26585,
+     "ghosts": 20612,
+     "near_no_player": 21219,
+     "duplicates": 468
+    },
+    "union": {
+     "boxes": 27167,
+     "ghosts": 20594,
+     "near_no_player": 21206,
+     "duplicates": 646
+    },
+    "teacher": {
+     "boxes": 7628,
+     "ghosts": 1402,
+     "near_no_player": 1898,
+     "duplicates": 540
+    }
+   },
+   "ghosts_per_frame": {
+    "crowd": 26.596129032258066,
+    "union": 26.572903225806453,
+    "teacher": 1.8090322580645162
+   },
+   "ghost_ok": false,
+   "reading_13_8": {
+    "action": "kill: the CrowdHuman-detector line is closed for these sources",
+    "under gap 0.0021": "kill: the CrowdHuman-detector line is closed for these sources",
+    "sensitivity, gap 0.0069": "kill: the CrowdHuman-detector line is closed for these sources"
+   }
+  },
+  "referee_mask_0.5": {
+   "headline_increment": {
+    "gsw_cha_2016": {
+     "point": -0.0003,
+     "all_plc": -0.00022,
+     "all_pres": -0.00034,
+     "interval": [
+      -0.00057,
+      -9e-05
+     ],
+     "f_only_interval": [
+      -0.00039,
+      -0.0002
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -0.00085,
+     "all_plc": -0.00052,
+     "all_pres": -0.00085,
+     "interval": [
+      -0.00183,
+      -0.00012
+     ],
+     "f_only_interval": [
+      -0.00101,
+      -0.00067
+     ]
+    },
+    "pooled": {
+     "point": -0.00058,
+     "all_plc": -0.00037,
+     "all_pres": -0.0006,
+     "interval": [
+      -0.00108,
+      -0.00019
+     ],
+     "f_only_interval": [
+      -0.00067,
+      -0.00047
+     ]
+    }
+   },
+   "apart_increment": {
+    "gsw_cha_2016": {
+     "point": -5e-05,
+     "all_plc": -3e-05,
+     "all_pres": -5e-05,
+     "interval": [
+      -0.00015,
+      0.0
+     ],
+     "f_only_interval": [
+      -7e-05,
+      -3e-05
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -0.0,
+     "all_plc": -0.0,
+     "all_pres": -0.0,
+     "interval": [
+      -0.0,
+      0.0
+     ],
+     "f_only_interval": [
+      -0.0,
+      0.0
+     ]
+    },
+    "pooled": {
+     "point": -3e-05,
+     "all_plc": -2e-05,
+     "all_pres": -3e-05,
+     "interval": [
+      -7e-05,
+      0.0
+     ],
+     "f_only_interval": [
+      -4e-05,
+      -1e-05
+     ]
+    }
+   },
+   "H_per_population": {
+    "gsw_cha_2016": {
+     "point": -0.00868,
+     "all_plc": -0.00699,
+     "all_pres": -0.01059,
+     "interval": [
+      -0.01183,
+      -0.00587
+     ],
+     "f_only_interval": [
+      -0.01084,
+      -0.00649
+     ]
+    },
+    "gsw_bkn_2015": {
+     "point": -0.01537,
+     "all_plc": -0.01134,
+     "all_pres": -0.01848,
+     "interval": [
+      -0.01974,
+      -0.01142
+     ],
+     "f_only_interval": [
+      -0.01748,
+      -0.013
+     ]
+    },
+    "pooled": {
+     "point": -0.01208,
+     "all_plc": -0.0092,
+     "all_pres": -0.0146,
+     "interval": [
+      -0.01464,
+      -0.00953
+     ],
+     "f_only_interval": [
+      -0.01359,
+      -0.01044
+     ]
+    }
+   },
+   "union_losses_sampled": {
+    "C1a_other": 0,
+    "C1c": 0,
+    "C1b": 0,
+    "C1a_own": 0
+   },
+   "population_loss": {
+    "headline": {
+     "lost": 0,
+     "of": 3006
+    },
+    "apart": {
+     "lost": 61,
+     "of": 378
+    }
+   },
+   "increment_sampled": {
+    "headline": 16,
+    "apart": 2
+   },
+   "positive_control": {
+    "r23_hits": 5057,
+    "union_reached": 4834,
+    "crowd_reached": 4556,
+    "share_union": 0.9559027091160768,
+    "share_crowd": 0.9009294047854459,
+    "passes": true
+   },
+   "crowd_boxes": {
+    "before_court": 136115,
+    "after_court": 24991
+   },
+   "cost_rows": {
+    "crowd": {
+     "boxes": 24991,
+     "ghosts": 19118,
+     "near_no_player": 19703,
+     "duplicates": 468
+    },
+    "union": {
+     "boxes": 25667,
+     "ghosts": 19126,
+     "near_no_player": 19722,
+     "duplicates": 639
+    },
+    "teacher": {
+     "boxes": 7628,
+     "ghosts": 1402,
+     "near_no_player": 1898,
+     "duplicates": 540
+    }
+   },
+   "ghosts_per_frame": {
+    "crowd": 24.668387096774193,
+    "union": 24.678709677419356,
+    "teacher": 1.8090322580645162
+   },
+   "ghost_ok": false
+  },
+  "score_0.3": {
+   "headline_increment": {
+    "gsw_cha_2016": {
+     "point": -0.00034,
+     "all_plc": -0.00025,
+     "all_pres": -0.00039
+    },
+    "gsw_bkn_2015": {
+     "point": -0.00094,
+     "all_plc": -0.00057,
+     "all_pres": -0.00094
+    },
+    "pooled": {
+     "point": -0.00064,
+     "all_plc": -0.00042,
+     "all_pres": -0.00067
+    }
+   },
+   "apart_increment": {
+    "gsw_cha_2016": {
+     "point": -5e-05,
+     "all_plc": -3e-05,
+     "all_pres": -5e-05
+    },
+    "gsw_bkn_2015": {
+     "point": -0.00012,
+     "all_plc": -8e-05,
+     "all_pres": -0.00014
+    },
+    "pooled": {
+     "point": -8e-05,
+     "all_plc": -6e-05,
+     "all_pres": -9e-05
+    }
+   },
+   "H_per_population": {
+    "gsw_cha_2016": {
+     "point": -0.00868,
+     "all_plc": -0.00699,
+     "all_pres": -0.01059
+    },
+    "gsw_bkn_2015": {
+     "point": -0.01537,
+     "all_plc": -0.01134,
+     "all_pres": -0.01848
+    },
+    "pooled": {
+     "point": -0.01208,
+     "all_plc": -0.0092,
+     "all_pres": -0.0146
+    }
+   },
+   "union_losses_sampled": {
+    "C1a_other": 0,
+    "C1c": 0,
+    "C1b": 0,
+    "C1a_own": 0
+   },
+   "population_loss": {
+    "headline": {
+     "lost": 0,
+     "of": 3006
+    },
+    "apart": {
+     "lost": 61,
+     "of": 378
+    }
+   },
+   "increment_sampled": {
+    "headline": 20,
+    "apart": 4
+   },
+   "positive_control": {
+    "r23_hits": 5057,
+    "union_reached": 4838,
+    "crowd_reached": 4638,
+    "share_union": 0.9566936919122009,
+    "share_crowd": 0.9171445521059917,
+    "passes": true
+   },
+   "crowd_boxes": {
+    "before_court": 203278,
+    "after_court": 30432
+   },
+   "cost_rows": {
+    "crowd": {
+     "boxes": 30432,
+     "ghosts": 24092,
+     "near_no_player": 24762,
+     "duplicates": 623
+    },
+    "union": {
+     "boxes": 30642,
+     "ghosts": 23949,
+     "near_no_player": 24596,
+     "duplicates": 679
+    },
+    "teacher": {
+     "boxes": 7628,
+     "ghosts": 1402,
+     "near_no_player": 1898,
+     "duplicates": 540
+    }
+   },
+   "ghosts_per_frame": {
+    "crowd": 31.086451612903225,
+    "union": 30.901935483870968,
+    "teacher": 1.8090322580645162
+   },
+   "ghost_ok": false
+  },
+  "score_0.7": {
+   "headline_increment": {
+    "gsw_cha_2016": {
+     "point": -0.00025,
+     "all_plc": -0.00019,
+     "all_pres": -0.00029
+    },
+    "gsw_bkn_2015": {
+     "point": -0.00066,
+     "all_plc": -0.00041,
+     "all_pres": -0.00066
+    },
+    "pooled": {
+     "point": -0.00046,
+     "all_plc": -0.0003,
+     "all_pres": -0.00048
+    }
+   },
+   "apart_increment": {
+    "gsw_cha_2016": {
+     "point": -5e-05,
+     "all_plc": -3e-05,
+     "all_pres": -5e-05
+    },
+    "gsw_bkn_2015": {
+     "point": -8e-05,
+     "all_plc": -5e-05,
+     "all_pres": -8e-05
+    },
+    "pooled": {
+     "point": -7e-05,
+     "all_plc": -4e-05,
+     "all_pres": -7e-05
+    }
+   },
+   "H_per_population": {
+    "gsw_cha_2016": {
+     "point": -0.00868,
+     "all_plc": -0.00699,
+     "all_pres": -0.01059
+    },
+    "gsw_bkn_2015": {
+     "point": -0.01537,
+     "all_plc": -0.01134,
+     "all_pres": -0.01848
+    },
+    "pooled": {
+     "point": -0.01208,
+     "all_plc": -0.0092,
+     "all_pres": -0.0146
+    }
+   },
+   "union_losses_sampled": {
+    "C1a_other": 0,
+    "C1c": 0,
+    "C1b": 0,
+    "C1a_own": 0
+   },
+   "population_loss": {
+    "headline": {
+     "lost": 0,
+     "of": 3006
+    },
+    "apart": {
+     "lost": 61,
+     "of": 378
+    }
+   },
+   "increment_sampled": {
+    "headline": 12,
+    "apart": 3
+   },
+   "positive_control": {
+    "r23_hits": 5057,
+    "union_reached": 4835,
+    "crowd_reached": 4491,
+    "share_union": 0.9561004548151077,
+    "share_crowd": 0.8880759343484279,
+    "passes": false
+   },
+   "crowd_boxes": {
+    "before_court": 84365,
+    "after_court": 23305
+   },
+   "cost_rows": {
+    "crowd": {
+     "boxes": 23305,
+     "ghosts": 17604,
+     "near_no_player": 18157,
+     "duplicates": 402
+    },
+    "union": {
+     "boxes": 24180,
+     "ghosts": 17706,
+     "near_no_player": 18289,
+     "duplicates": 616
+    },
+    "teacher": {
+     "boxes": 7628,
+     "ghosts": 1402,
+     "near_no_player": 1898,
+     "duplicates": 540
+    }
+   },
+   "ghosts_per_frame": {
+    "crowd": 22.71483870967742,
+    "union": 22.846451612903227,
+    "teacher": 1.8090322580645162
+   },
+   "ghost_ok": false
+  }
+ },
+ "union_baseline": {
+  "E1b_C_cha": -0.00791,
+  "E1b_C_cha_with_residual": -0.00311,
+  "gap": 0.00209,
+  "gap_with_residual": 0.00689
+ },
+ "bars": {
+  "registered": {
+   "kill": -0.0021,
+   "bar": -0.0042
+  },
+  "sensitivity": {
+   "kill": -0.0069,
+   "bar": -0.009
+  }
+ },
+ "fractions": {
+  "gsw_cha_2016": {
+   "f_pres": 0.36363636363636365,
+   "f_plc": 0.2399103139013453,
+   "f_loss": 0.3956043956043956
+  },
+  "gsw_bkn_2015": {
+   "f_pres": 0.6162790697674418,
+   "f_plc": 0.37814070351758794,
+   "f_loss": 0.4326241134751773
+  }
+ },
+ "in_frame": {
+  "gsw_cha_2016": 28427,
+  "gsw_bkn_2015": 29370
+ }
+}
