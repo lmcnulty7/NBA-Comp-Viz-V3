@@ -64,8 +64,11 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    The per-box ankle foot failed its falsifier (D210); every per-box foot route tried is closed. Whether the own-box
    row is truth-side is not shown either way (D212); window time offsets vary beyond noise but P-ii barely follows.
    NMS threshold arm inconclusive at its pilot (D209). The detector stage is the main no-box loss on all misses, 0.69
-   (D211). Running: a label-source survey for crowded players (P8_labelsource), since a detector recall arm stays
-   paused under D183 until a new label source reaches the C1 misses.
+   (D211). The held teacher reaches 0.316 of the C1 misses (D216). CrowdDet (S2-C) failed its probe's positive
+   control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Next: S2-I,
+   Iter-Deformable-DETR on the Mac CPU (D219 (2)), in design review. Lucien chose option (e) for the Level 2 targets:
+   finish this label audit, then decide the targets (D219 (3)). A detector recall arm stays paused under D183 until a
+   new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
 3. Court output against camera truth: done (D181), no change; court device stays as in D175.
@@ -127,6 +130,10 @@ method) if a new full-game collection appears.
 
 ## Lessons and priors
 
+- A positive control is a measurement too. S2-C's control drew 5 consecutive frames from one window, where r23's
+  feet sat just inside the 2.5 ft gate, so a detector with near-identical boxes failed it (D220). Spread a control's
+  frames over windows and games, size it for its bar, and check the reference hits' margin to any distance gate
+  before setting the bar.
 - Measure the platform before the model. On this Mac, ultralytics 8.4.48 on MPS pins the x of the most confident
   boxes to 720 px (D174), for r23 and E1 alike. With only the detector moved to CPU, E1 minus r23 on missed turns from
   +0.0330 to -0.0147 on gsw_bkn_2015 (M6), and E1's raw CPU boxes miss fewer players than r23's (M4); the other games
