@@ -137,11 +137,44 @@ def test_writes_and_names():
     tree = ast.parse(src)
     w = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "write_atomic"]
     a = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "atomic_write"]
-    assert w == ["out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
-    assert a == ["REPO / 'reports' / 'research' / name"]
+    assert w == ["home / 'smoke.json'", "out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
+    assert a == ["REPO / 'reports' / 'research' / name"] * 2
     assert "gsw_sac" not in src and "hou_cle" not in src
 
 
 def test_probe_report_computes_no_c1_reach():
     src = inspect.getsource(S2I.cmd_report)
     assert 'x = {**x, "c1": [], "r23_low": []}' in src and "controls(frames, True)" in src
+
+
+def test_parser_numpy_and_free_names():
+    ok = ("def get_args_parser():\n    parser = argparse.ArgumentParser('x', add_help=False)\n"
+          "    parser.add_argument('--position_embedding_scale', default=2 * np.pi, type=float)\n    return parser\n")
+    assert abs(S2I.parser_from_source(ok).parse_args([]).position_embedding_scale - 2 * np.pi) < 1e-12
+    bad = ok.replace("2 * np.pi", "config.x")
+    with pytest.raises(SystemExit):
+        S2I.parser_from_source(bad)
+    fn = ast.parse(ok).body[0]
+    assert S2I.parser_free_names(fn) == {"argparse", "np"}
+
+
+def test_placeholders_raise_on_use(monkeypatch):
+    tom = pytest.importorskip("torchvision.ops.misc")
+    if hasattr(tom, "_NewEmptyTensorOp"):
+        monkeypatch.delattr(tom, "_NewEmptyTensorOp")
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "timm" or k.startswith("timm.")}
+    try:
+        rec = S2I.install_placeholders()
+        assert set(rec) == {"torchvision.ops.misc._NewEmptyTensorOp", "timm.models.layers"}
+        with pytest.raises(RuntimeError):
+            tom._NewEmptyTensorOp.apply()
+        from timm.models.layers import DropPath, to_2tuple, trunc_normal_
+        for f in (DropPath, to_2tuple, trunc_normal_):
+            with pytest.raises(RuntimeError):
+                f(1)
+    finally:
+        for k in [k for k in sys.modules if k == "timm" or k.startswith("timm.")]:
+            sys.modules.pop(k)
+        sys.modules.update(saved)
+        if hasattr(tom, "_NewEmptyTensorOp"):
+            monkeypatch.delattr(tom, "_NewEmptyTensorOp", raising=False)

@@ -49,6 +49,8 @@ CTRL_IOU, CTRL_MIN = 0.5, 0.90                                   # 14.5 part A, 
 NEAR_GATE_FT = 0.3                                               # 14.5: a reference hit this close to 2.5 ft is "near"
 EARLY_N = 5                                                      # 14.5: timing projected after this many frames
 CAP_PROBE_S, CAP_DETECT_S = 15 * 60, 60 * 60
+GO_FRACTION = 0.8                                                # finding 5: the GO needs a projection of at most 48 min
+SMOKE_PASSES = 3
 
 
 def iter_home() -> Path:
@@ -71,6 +73,18 @@ def sample_probe_frames(frames: list, seed: int = SAMPLE_SEED) -> list:
     return out
 
 
+PARSER_NAMES = {"argparse", "np"}                              # smoke 1(a): 2 * np.pi arrives via `from common import *`
+
+
+def parser_free_names(fn) -> set:
+    """The names get_args_parser loads but neither assigns nor takes from builtins."""
+    import builtins
+    loads = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    stores = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del))}
+    stores |= {a.arg for a in ast.walk(fn) if isinstance(a, ast.arg)}
+    return loads - stores - set(dir(builtins))
+
+
 def parser_from_source(text: str):
     """14.2: testing.py's get_args_parser, compiled on its own from the file's text (argparse only), so that importing
     testing.py's other modules (CUDA asserts, pycocotools, the evaluation toolkit) is never needed."""
@@ -78,7 +92,11 @@ def parser_from_source(text: str):
     fn = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "get_args_parser"]
     if len(fn) != 1:
         raise SystemExit(f"{WHO}: testing.py has {len(fn)} get_args_parser functions")
-    mod = ast.Module(body=[ast.Import(names=[ast.alias(name="argparse")]), fn[0]], type_ignores=[])
+    free = parser_free_names(fn[0])
+    if not free <= PARSER_NAMES:
+        raise SystemExit(f"{WHO}: get_args_parser uses names beyond {sorted(PARSER_NAMES)}: {sorted(free - PARSER_NAMES)}")
+    mod = ast.Module(body=[ast.Import(names=[ast.alias(name="argparse")]),
+                           ast.Import(names=[ast.alias(name="numpy", asname="np")]), fn[0]], type_ignores=[])
     ns = {}
     exec(compile(ast.fix_missing_locations(mod), "testing.py:get_args_parser", "exec"), ns)
     return ns["get_args_parser"]()
@@ -168,36 +186,77 @@ def _git(src: Path, *a) -> str:
     return subprocess.run(["git", *a], cwd=src, capture_output=True, text=True, check=True).stdout
 
 
-def check_source(home: Path) -> dict:
-    """The clone is at ITER_COMMIT with no local change, the weights hash as registered, torch_home/ is empty."""
+def check_clone(home: Path) -> dict:
+    """The clone is at ITER_COMMIT with no local change, and torch_home/ is empty (nothing downloaded)."""
     src = home / "src"
     head = _git(src, "rev-parse", "HEAD").strip()
     if head != ITER_COMMIT:
         raise SystemExit(f"{WHO}: the clone is at {head}, not {ITER_COMMIT}")
     if _git(src, "status", "--porcelain").strip():
         raise SystemExit(f"{WHO}: the clone has local changes")
+    th = home / "torch_home"
+    if not th.is_dir() or any(th.iterdir()):
+        raise SystemExit(f"{WHO}: torch_home/ must exist and be empty")
+    return {"commit": head}
+
+
+def check_source(home: Path) -> dict:
+    """check_clone, and the weights hash and size as registered."""
+    out = check_clone(home)
     if WEIGHTS_SHA is None or WEIGHTS_SIZE is None:
         raise SystemExit(f"{WHO}: WEIGHTS_SHA is not registered yet (a dated amendment after the download)")
     w = home / "weights" / WEIGHTS_NAME
     if sha256_file(w) != WEIGHTS_SHA or w.stat().st_size != WEIGHTS_SIZE:
         raise SystemExit(f"{WHO}: {WEIGHTS_NAME} does not hash or size as registered")
-    th = home / "torch_home"
-    if not th.is_dir() or any(th.iterdir()):
-        raise SystemExit(f"{WHO}: torch_home/ must exist and be empty")
-    return {"commit": head, "weights_sha256": WEIGHTS_SHA, "weights_size": WEIGHTS_SIZE,
-            "weights_path": f"weights/{WEIGHTS_NAME}"}
+    return {**out, "weights_sha256": WEIGHTS_SHA, "weights_size": WEIGHTS_SIZE, "weights_path": f"weights/{WEIGHTS_NAME}"}
 
 
-def load_detector(home: Path):
-    """The clone's model, built from testing.py's own argument parser with aps_test.sh's flags on the CPU, the backbone
-    built without ImageNet weights (every parameter then comes from the strict checkpoint load), the clone's val
-    transform and PostProcess. -> (detect(png_path) -> [[x1, y1, x2, y2, score, "person"]], versions)."""
+def install_placeholders() -> dict:
+    """Smoke 1(b) and 1(c): two stand-ins that raise if ever used.
+    - util/misc.py reads float(torchvision.__version__[:3]) < 0.5, True on "0.29.2", and then imports
+      torchvision.ops.misc._NewEmptyTensorOp, which no longer exists. The placeholder raises if called; misc uses it
+      only for empty-batch interpolation, which this inference never does.
+    - detr/backbone.py imports detr.swin_transformer, which imports DropPath, to_2tuple and trunc_normal_ from
+      timm.models.layers. Swin is never built for the R-50 checkpoint, so timm is not installed: a stub module whose
+      three names raise on use."""
+    import types
+    import torchvision.ops.misc as tom
+    out = {}
+    if hasattr(tom, "_NewEmptyTensorOp"):
+        raise SystemExit(f"{WHO}: torchvision.ops.misc has _NewEmptyTensorOp; the placeholder is not needed, check why")
+
+    class _NewEmptyTensorOp:
+        @staticmethod
+        def apply(*a, **k):
+            raise RuntimeError(f"{WHO}: _NewEmptyTensorOp placeholder used (empty-batch interpolation)")
+    tom._NewEmptyTensorOp = _NewEmptyTensorOp
+    out["torchvision.ops.misc._NewEmptyTensorOp"] = "placeholder, raises if called"
+    if any(k == "timm" or k.startswith("timm.") for k in sys.modules):
+        raise SystemExit(f"{WHO}: timm is already imported; the stub would not be the one used")
+
+    def _raise(*a, **k):
+        raise RuntimeError(f"{WHO}: the timm stub was used (only a Swin backbone needs timm)")
+
+    class DropPath:
+        def __init__(self, *a, **k):
+            _raise()
+    pkgs = {n: types.ModuleType(n) for n in ("timm", "timm.models", "timm.models.layers")}
+    pkgs["timm.models.layers"].DropPath = DropPath
+    pkgs["timm.models.layers"].to_2tuple = _raise
+    pkgs["timm.models.layers"].trunc_normal_ = _raise
+    for n, m in pkgs.items():
+        m.S2I_STUB = True
+        sys.modules[n] = m
+    out["timm.models.layers"] = "stub: DropPath, to_2tuple, trunc_normal_ raise on use"
+    return out
+
+
+def build_from_clone(home: Path) -> dict:
+    """The clone's model, built from testing.py's own argument parser with aps_test.sh's flags on the CPU, with random
+    weights: the backbone without ImageNet weights, nothing downloaded. Returns the model and everything the detect step
+    and the records need."""
     import importlib.util
-    import PIL
-    import scipy
     import torch
-    import torchvision
-    from PIL import Image
     if "config" in sys.modules:
         raise SystemExit(f"{WHO}: a config module is already imported; the clone's would be shadowed")
     src = home / "src"
@@ -205,22 +264,26 @@ def load_detector(home: Path):
     for p in (src / "util", src / "lib", src):
         sys.path.insert(0, str(p))
     shim = install_shim()
+    stubs = install_placeholders()
     args = parser_from_source((src / "testing.py").read_text()).parse_args(MODEL_FLAGS)
     import detr.backbone as BB
     BB.is_main_process = lambda: False                   # 14.4: pretrained=False, no ImageNet download
     from detr import build_model
     from misc import nested_tensor_from_tensor_list
+    from config import config
     spec = importlib.util.spec_from_file_location("iterdetr_transforms", str(src / "lib" / "datasets" / "transforms.py"))
     T = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(T)
     files = {k: getattr(sys.modules.get(k), "__file__", None) for k in
              ("config", "misc", "box_ops", "detr.deformable_detr", "detr.deformable_transformer", "detr.backbone",
-              "detr.ra", "ops.modules.ms_deform_attn", FUNC_MODULE)}
+              "detr.swin_transformer", "detr.ra", "ops.modules.ms_deform_attn", FUNC_MODULE)}
     files["transforms"] = T.__file__
     root = str(src.resolve())
     bad = {k: v for k, v in files.items() if not v or not str(Path(v).resolve()).startswith(root + os.sep)}
     if bad:
         raise SystemExit(f"{WHO}: modules not from the pinned clone: {bad}")
+    if not all(getattr(sys.modules.get(n), "S2I_STUB", False) for n in ("timm", "timm.models", "timm.models.layers")):
+        raise SystemExit(f"{WHO}: timm is not the stub")
     check = shim_check()
     if not check["equal"]:
         raise SystemExit(f"{WHO}: the shim does not reproduce ms_deform_attn_core_pytorch exactly: {check}")
@@ -228,28 +291,91 @@ def load_detector(home: Path):
     model, _, post = build_model(args)
     if any((home / "torch_home").iterdir()):
         raise SystemExit(f"{WHO}: something was downloaded into torch_home/ while building the model")
-    sd, load = load_checkpoint(home / "weights" / WEIGHTS_NAME)
-    model.load_state_dict(sd, strict=True)
     model.eval()
     tf = T.Compose([T.RandomResize([VAL_SHORT], max_size=VAL_MAX),
                     T.Compose([T.ToTensor(), T.Normalize(MEAN, STD)])])
+    cfg = {k: getattr(config, k, None) for k in ("score_thr", "floor_thr", "iou_thr", "ign_thr", "watershed", "iter_nums")}
+    return {"model": model, "post": post, "tf": tf, "nested": nested_tensor_from_tensor_list, "args": args,
+            "files": {k: str(Path(v).resolve().relative_to(src.resolve())) for k, v in files.items()},
+            "shim": {**shim, "check": check}, "placeholders": stubs, "config": cfg,
+            "rectified_attention": getattr(args, "rectified_attention", None)}
+
+
+def _versions(b: dict) -> dict:
+    import PIL
+    import scipy
+    import torch
+    import torchvision
+    return {"torch": torch.__version__, "torchvision": torchvision.__version__, "pillow": PIL.__version__,
+            "scipy": scipy.__version__, "numpy": np.__version__, "python": sys.version.split()[0],
+            "flags": MODEL_FLAGS, "transform": {"short": VAL_SHORT, "max": VAL_MAX, "mean": MEAN, "std": STD},
+            "store_floor": STORE_FLOOR, "shim": b["shim"], "placeholders": b["placeholders"], "config": b["config"],
+            "rectified_attention": b["rectified_attention"], "module_files": b["files"]}
+
+
+def load_detector(home: Path):
+    """build_from_clone, then the registered weights through load_checkpoint and a strict load. -> (detect(png_path)
+    -> [[x1, y1, x2, y2, score, "person"]], versions)."""
+    import torch
+    from PIL import Image
+    b = build_from_clone(home)
+    model, post, tf = b["model"], b["post"], b["tf"]
+    sd, load = load_checkpoint(home / "weights" / WEIGHTS_NAME)
+    model.load_state_dict(sd, strict=True)
+    model.eval()
 
     def detect(png_path: Path) -> list:
         img = Image.open(png_path).convert("RGB")
         w, h = img.size
         x, _ = tf(img, None)
         with torch.no_grad():
-            out = model(nested_tensor_from_tensor_list([x]))
+            out = model(b["nested"]([x]))
             res = post["bbox"](out, torch.tensor([[h, w]]))[0]
         keep = res["scores"] >= STORE_FLOOR
-        return [[round(float(b[0]), 2), round(float(b[1]), 2), round(float(b[2]), 2), round(float(b[3]), 2),
-                 round(float(s), 5), "person"] for b, s in zip(res["boxes"][keep].tolist(), res["scores"][keep].tolist())]
-    versions = {"torch": torch.__version__, "torchvision": torchvision.__version__, "pillow": PIL.__version__,
-                "scipy": scipy.__version__, "numpy": np.__version__, "python": sys.version.split()[0],
-                "flags": MODEL_FLAGS, "transform": {"short": VAL_SHORT, "max": VAL_MAX, "mean": MEAN, "std": STD},
-                "store_floor": STORE_FLOOR, "load": load, "shim": {**shim, "check": check},
-                "module_files": {k: str(Path(v).resolve().relative_to(src.resolve())) for k, v in files.items()}}
-    return detect, versions
+        return [[round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2), round(float(q[3]), 2),
+                 round(float(sc), 5), "person"] for q, sc in zip(res["boxes"][keep].tolist(), res["scores"][keep].tolist())]
+    return detect, {**_versions(b), "load": load}
+
+
+def cmd_smoke(args) -> dict:
+    """Step 1 of the design review (2026-12-01): the build through build_from_clone with random weights, no weights
+    file and no frame read, and timed forward passes on a random 3 x 750 x 1333 tensor. Inside the lock."""
+    import torch
+    if os.environ.get("V3_HEAVY_HELD") is None:
+        raise SystemExit(f"{WHO}: run inside the heavy-job lock")
+    home = iter_home()
+    src = check_clone(home)
+    t0 = time.time()
+    torch.manual_seed(0)
+    b = build_from_clone(home)
+    t_build = time.time() - t0
+    g = torch.Generator().manual_seed(0)
+    x = torch.rand(3, 750, 1333, generator=g)
+    secs, shapes = [], None
+    for _ in range(SMOKE_PASSES):
+        t1 = time.time()
+        with torch.no_grad():
+            out = b["model"](b["nested"]([x]))
+            res = b["post"]["bbox"](out, torch.tensor([[720, 1280]]))[0]
+        secs.append(time.time() - t1)
+        shapes = {"pred_logits": list(out["pred_logits"].shape), "pred_boxes": list(out["pred_boxes"].shape),
+                  "post_boxes": list(res["boxes"].shape)}
+    if _git(home / "src", "status", "--porcelain").strip():
+        raise SystemExit(f"{WHO}: the clone changed during the smoke")
+    per = float(np.median(secs))
+    out = {"what": "P8 C1 reach S2-I build smoke (design review step 1): random weights, a random 3 x 750 x 1333 "
+                   "tensor, no weights file and no frame read", "source": src, "versions": _versions(b),
+           "threads": THREADS, "device": "cpu", "seconds_build": round(t_build, 1),
+           "seconds_per_pass": [round(v, 2) for v in secs], "median_s": round(per, 2),
+           "budget_s_per_frame": round(CAP_DETECT_S / 775, 2), "go_budget_s_per_frame": round(GO_FRACTION * CAP_DETECT_S / 775, 2),
+           "projected_775_minutes": round(per * 775 / 60, 1), "shapes": shapes, "torch_home_empty": True,
+           "clone_clean_after": True,
+           "caveat": "random weights: the aps stage keeps queries by score (config.score_thr), so a trained model's time "
+                     "may differ; the probe measures it"}
+    write_atomic(home / "smoke.json", json.dumps(out, indent=1))
+    print(json.dumps({k: out[k] for k in ("seconds_build", "seconds_per_pass", "median_s", "projected_775_minutes",
+                                          "shapes")}))
+    return out
 
 
 def _venv_common(probe: bool) -> tuple:
@@ -335,6 +461,13 @@ def cmd_report(args) -> dict:
     from tools.p8_common import REPO, atomic_write
     from tools.research_testset import refuse_cv_test
     from export.schemas import find_private
+    if args.smoke:                                   # design review step 1: the smoke record, copied with the checks
+        text = (iter_home() / "smoke.json").read_text()
+        if find_private(text):
+            raise SystemExit(f"{WHO}: the smoke record holds private data")
+        name = "p8_c1reach_s2i_smoke.json"
+        atomic_write(REPO / "reports" / "research" / name, text)
+        return json.loads(text)
     r = RB.roots()
     out_d = r["ref"] / "c1reach"
     inp = json.loads((out_d / "inputs.json").read_text())
@@ -455,12 +588,16 @@ def cmd_report(args) -> dict:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog=WHO)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("smoke")
     sub.add_parser("probe")
     sub.add_parser("detect")
     rp = sub.add_parser("report")
     rp.add_argument("--probe", action="store_true")
+    rp.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
-    if args.cmd == "probe":
+    if args.cmd == "smoke":
+        cmd_smoke(args)
+    elif args.cmd == "probe":
         cmd_run(args, True)
     elif args.cmd == "detect":
         cmd_run(args, False)
