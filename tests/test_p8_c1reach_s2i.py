@@ -140,3 +140,8 @@ def test_writes_and_names():
     assert w == ["out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
     assert a == ["REPO / 'reports' / 'research' / name"]
     assert "gsw_sac" not in src and "hou_cle" not in src
+
+
+def test_probe_report_computes_no_c1_reach():
+    src = inspect.getsource(S2I.cmd_report)
+    assert 'x = {**x, "c1": [], "r23_low": []}' in src and "controls(frames, True)" in src

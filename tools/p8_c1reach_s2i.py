@@ -348,13 +348,15 @@ def cmd_report(args) -> dict:
     C.allowed(sorted(inp["per_window"]))
     frames = [x for x in inp["frames"] if f"{x['window']}/{x['frame']}" in rec["boxes"]]
 
-    def controls(frames_):
+    def controls(frames_, probe: bool):
         a = {"hits": 0, "found": 0, "margins": []}
         ta = {"hits": 0, "found": 0}
         foot = foot_t = 0
         per_w = {}
         for x in frames_:
             key = f"{x['window']}/{x['frame']}"
+            if probe:                                # 13.11 minor 7: the probe computes no C1 reach, even in memory
+                x = {**x, "c1": [], "r23_low": []}
             ca = control_a(x, rec["boxes"][key], SCORE)
             ct = control_a(x, tea["boxes"][key], C.TEACHER_CONF)
             st = S2.increment_marks(x, tea["boxes"][key], rec["boxes"][key], SCORE)
@@ -385,7 +387,7 @@ def cmd_report(args) -> dict:
                                                 "quantiles_10_50_90": [round(float(q), 3) for q in
                                                                        np.quantile(m, [0.1, 0.5, 0.9])] if len(m) else None}}}
     if args.probe:
-        ctl = controls(frames)
+        ctl = controls(frames, True)
         n = len(frames)
         timing_ok = rec["stopped_on_time"] is None and rec["projected_full_s"] is not None \
             and rec["projected_full_s"] <= CAP_DETECT_S
@@ -423,7 +425,7 @@ def cmd_report(args) -> dict:
         f_point = {g: C.e1_fractions(e1, e1_keys[g]) for g in C.ALLOWED}
         ub = C.union_baseline(e1b["rates"]["gsw_cha_2016"]["C"])
         refs = S2.referees_for(inp, r["ref"])
-        ctl = controls(frames)                       # 14.5: part A over every frame is the full run's control gate
+        ctl = controls(frames, False)                # 14.5: part A over every frame is the full run's control gate
         main = S2.increment_table(inp, tea, rec, SCORE, None, e1, e1_keys, f_point, n_in, True)
         main["foot_gate_control_reported"] = main.pop("positive_control")
         main["control"] = ctl
