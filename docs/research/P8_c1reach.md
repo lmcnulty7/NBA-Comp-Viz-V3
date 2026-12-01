@@ -520,3 +520,145 @@ download wait for Lucien's yes; nothing of CrowdDet's is fetched until then.
   gate fails any detector whose feet differ slightly from the reference's wherever the reference only just clears the
   gate. Whether S2-I carries a different control is for section 14, written before any S2-I number and labelled as
   shaped by this diagnosis.
+
+## 14. Stage 2, S2-I: Iter-Deformable-DETR (DRAFT, 2026-12-01, after 13.11; not registered)
+
+Status: a draft for the design review. Nothing in this section is registered, cloned, downloaded or built. Every fact
+about the code was read from the pinned commit's files on GitHub, with nothing run. The parts marked "shaped by the
+S2-C probe diagnosis (13.11)" were written after S2-C's probe failed and after its post hoc diagnosis was read. All of
+this section is written before any S2-I number. Runner: tools/p8_c1reach_s2i.py, with tests in
+tests/test_p8_c1reach_s2i.py.
+
+**14.1 What it is and how it is reported.**
+- D219 (2) accepts the README's MIT statement as the licence, and the lead decided on 2026-12-01 that S2-I goes to
+  design. That decision does not follow from S2-C's failure: 13.11's diagnosis pointed away from a domain gap, which
+  keeps the prior up for a detector trained on CrowdHuman.
+- S2-I is reported beside S2-C, never as its rescue. S2-C stays failed at its probe (13.11). Nothing here is applied
+  to S2-C: its boxes are never rescored under 14.5's control, and S2-C has no reach on C1. No "best of the two" is
+  chosen, and no union of S2-C with S2-I is computed.
+- S2-I inherits 13.8's rules as registered: the score cut at 0.5 only, with 0.3 and 0.7 as sensitivities; the court
+  filter at 3 ft; the union merge at IoU 0.5; the headline on C1a_other plus C1c, with C1b and C1a_own apart; the
+  referee-mask sensitivity; the ghost bar at 2 x 1.81 per frame; and the 0.0021 gap governing, with 0.0069 as a
+  sensitivity (kill -0.0021, bar -0.0042; kill -0.0069, bar -0.0090; "passes, not robust" when only the first
+  passes). The report reuses tools.p8_c1reach_s2's increment_marks, increment_table, reading and bars unchanged.
+- It inherits 13.9's probe checks except the positive control, which 14.5 replaces (shaped by 13.11).
+- The foot stays the box bottom centre, as in stage 1 and S2-C. No foot point taken from the visible box is
+  registered, and no new assignment rule either (informed by the S2-C probe diagnosis, 13.11). CrowdDet's own-player
+  full boxes had bottom edges under 18 px from r23's, so the hidden-leg concern did not show. The one (iii) case was
+  a gate-edge case, not an assignment fault.
+
+**14.2 Source, weights and environment.**
+- Code: github.com/zyayoung/Iter-Deformable-DETR at 15b909e267cd73fa23d6ac17ba0eb6da41a9e22d (main, the last commit,
+  2022-11-04). It is cloned into the P8 data folder, outside iCloud and the repository, and checked clean before and
+  after every run.
+- Weights: the README's R-50 checkpoint only (Google Drive file id 1D8nzWLjZ-eHZG-0pNW0iDm5t9wNVsQSp; the README
+  reports AP 0.9216, MR 0.4140, JI 0.8389 and recall 0.9635 on CrowdHuman val). The Swin-L checkpoint is not used: R-50
+  matches CrowdDet's backbone and keeps CPU time down, and choosing it now avoids picking the better of two later.
+  The SHA-256 and size are set by a dated amendment after the download, as in 13.10. An HTML page instead of weights
+  is a failure, and no other mirror is tried.
+- Model: built by the clone's own detr.build_model from testing.py's own get_args_parser, which is compiled on its
+  own from the file's text so that testing.py's CUDA asserts and evaluation imports never run. Flags from
+  exps/aps_test.sh: num_queries 1000, with_box_refine, aps 1, batch size 1; plus device cpu.
+- No other fetch: detr/backbone.py builds the ResNet-50 with pretrained=is_main_process(). The runner sets that to
+  False before the build, so torchvision builds it without ImageNet weights. Every parameter then comes from the
+  strict checkpoint load. TORCH_HOME points at an empty folder that must still be empty after the build.
+- Environment: a separate venv in the P8 data folder, never the frozen python or the teachers venv. Torch 2.15.0 and
+  torchvision 0.29.2 as in S2-C's venv, plus NumPy, SciPy (the matcher imports it) and Pillow. Versions are recorded.
+  If torchvision no longer accepts the pretrained keyword, the build fails and S2-I stops for an amendment.
+
+**14.3 The Mac CPU, with a shim.**
+The compiled MultiScaleDeformableAttention op cannot run on the Mac:
+- lib/ops/setup.py raises NotImplementedError("Cuda is not availabel") (sic) without CUDA;
+- its CPU source raises "Not implement on cpu";
+- lib/ops/functions/ms_deform_attn_func.py imports it at module level, and every deformable attention goes through
+  MSDeformAttnFunction.apply. That covers the encoder, the decoder cross-attention (MSDeformAttn) and RectifiedAttn
+  (detr/ra.py).
+
+The same functions file holds ms_deform_attn_core_pytorch, Deformable DETR's pure PyTorch version of the same
+sampling and weighting (F.grid_sample). Its authors mark it "for debug and test only", and lib/ops/test.py checks the
+CUDA op against it.
+
+The decisions (the lead's, 2026-12-01):
+- the Mac CPU with a shim, 0 units;
+- S2-I stops on time and never moves to Colab;
+- no CUDA cross-check is possible.
+
+The runner, not the clone, registers a stand-in MultiScaleDeformableAttention module before the import. Its forward
+calls the clone's own ms_deform_attn_core_pytorch with the same tensors, dropping only the level start index and
+im2col_step, which that function does not take. Its backward raises.
+
+Checks, registered before any number:
+- (a) a repository unit test on a package shaped like lib/ops, with an order-sensitive stand-in function: the shim
+  routes every tensor to the right argument, and a mis-routed shim fails the check;
+- (b) a probe gate in the venv: on seeded random tensors in the op's shapes, MSDeformAttnFunction.apply through the
+  shim equals the clone's ms_deform_attn_core_pytorch called directly, exactly (torch.equal);
+- (c) the clone is clean before and after.
+
+The end-to-end check is 14.5's part A. A shim error would show there as a fail, never as a pass.
+
+**14.4 Load, pre-processing, post-processing and timing.**
+- Load (both exceptions accepted by the lead, narrowly; both listed in the record): torch.load(weights_only=True) with
+  no fallback.
+  - argparse.Namespace is allowed through torch.serialization.add_safe_globals, and only when the refusal names it.
+    Regular checkpoints store "args" (main.py).
+  - Then the "model" state dict, without exactly the keys ending in total_params or total_ops (the profiler keys
+    testing.py ignores), is loaded with strict=True.
+  - Anything else stops the run, for example another class in a stored optimizer or scheduler state. The probe's
+    load is the first time this is known.
+- Pre-processing: the clone's val transform (lib/datasets/crowdhuman.py, loaded from lib/datasets/transforms.py by
+  file path). That is RandomResize([800], max_size=1333), which is deterministic, plus ToTensor and Normalize with the
+  ImageNet mean and standard deviation. Stage 1's 1280 x 720 frames go in at 750 x 1333.
+- Post-processing: the clone's PostProcess, a sigmoid score for every query, sorted, with no NMS (the method is end to
+  end). Boxes are stored at score 0.3 or more, the lowest sensitivity. The 0.5 cut governs.
+- Timing: 1000 queries at 750 x 1333 through the reference kernel on 4 CPU threads may well project past the
+  60-minute cap. That is a valid stop. The cap allows about 4.6 s per frame for 775 frames.
+
+**14.5 The probe (shaped by the S2-C probe diagnosis, 13.11).**
+- Sample: one frame from every window of stage 1's inputs, which is all 120 windows of both games. The windows are
+  taken in sorted order, each window's frames sorted by frame number, and each pick is drawn with
+  numpy.random.default_rng(20261201). The code is sample_probe_frames. The rule and seed were fixed before looking at
+  which frames they pick.
+  - At S2-C's probe rate of about 6.6 r23 hits per frame, 120 frames hold about 790 hits.
+  - Gate: at least 150 r23 hits, else the control is under-sized and the probe fails.
+  - Covering every window takes 120 frames, more than the 25 to 30 that would reach 150 hits. That is the price of
+    covering every window, and the early timing stop below bounds it.
+- Timing comes from the same frames. After the first 5 frames, the runner projects the 775-frame time. If that
+  projection is over 60 lock minutes, it stops at once and records the timing fail. The probe itself is capped at 15
+  lock minutes.
+- Part A, the only control gate: of r23's in-frame hits on the sample (one to one at 2.5 ft, as 13.9 counts them),
+  the share whose r23 box has a court-kept S2-I box at score 0.5 with IoU 0.5 or more. Bar: at least 0.90. A
+  window-cluster bootstrap interval is reported, not gated. This tests whether the pipeline sees the people r23 sees,
+  with correct coordinates, wherever the foot gate falls.
+- Reported beside part A, none of them gates:
+  - S2-I's one-to-one foot-gate reach of the same hits (13.9's measure), and whether it would pass 13.9's absolute
+    0.90;
+  - the held stage 1 teacher's foot-gate reach and its part A on the same frames;
+  - each reference hit's margin to the 2.5 ft gate (2.5 minus r23's foot distance to the player), as quantiles and as
+    the share within 0.3 ft.
+- Why the foot-gate control is not the gate (13.11):
+  - It is not a box-level check. It asks whether a second detector's foot lands within 2.5 ft of SportVU exactly
+    where r23's did, and that fails wherever r23 only just cleared the gate.
+  - S2-C's had a part B with a 0.10 margin to the teacher, chosen after seeing CrowdDet's 0.21 gap. Gating on that
+    would be post hoc, so it is reported only.
+  - What the foot gate measures still enters the result: reach on C1 is scored one to one at 2.5 ft, as registered.
+- The other gates, unchanged from 13.9:
+  - every sampled frame has boxes at the stored floor;
+  - the projected time is at most 60 lock minutes;
+  - the boxes are stored with a hash;
+  - every module (config, misc, box_ops, the model, transformer, backbone, ra and ops files, and transforms) comes
+    from the pinned clone;
+  - the shim check (b) passes;
+  - the clone is clean after the run;
+  - the sample is complete.
+- The probe passes only if every gate passes. A failed gate stops S2-I, with at most one post hoc diagnosis.
+
+**14.6 The full run, after the lead's GO.**
+- Every one of the 775 frames. The 120 sample frames must reproduce the stored probe boxes exactly, else it stops.
+- The control is part A over all 775 frames, bar 0.90. A fail means nothing is read. The foot-gate control is
+  reported.
+- The reading, the sensitivities and the bars are 13.8's, through tools.p8_c1reach_s2. Budget: the probe takes at
+  most 15 lock minutes and the full run at most 60, with 0 units.
+
+**14.7 docs/DATA_SOURCES.md.** A row is added with this draft, marked README-only and not downloaded. It records the
+Apache 2.0 headers under lib/ops (SenseTime, from Deformable DETR), accepted under D219 (2) by the lead on
+2026-12-01, and CrowdHuman's non-commercial terms as in the CrowdDet row.

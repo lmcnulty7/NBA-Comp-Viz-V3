@@ -1,0 +1,142 @@
+"""tools/p8_c1reach_s2i.py (P8_c1reach.md section 14, a draft): the sampler, part A, the shim and the load rules."""
+
+import argparse
+import ast
+import inspect
+import sys
+
+import numpy as np
+import pytest
+
+from tools import p8_c1reach_s2i as S2I
+
+
+def _box(x, y, s=0.9):
+    return [x - 1.0, y - 6.0, x + 1.0, y, s, 0]
+
+
+def test_sample_covers_every_window_and_is_fixed():
+    frames = [{"window": f"gsw_{g}_s00_w{w:02d}", "frame": str(f)} for g in ("bkn_2015", "cha_2016")
+              for w in range(7) for f in range(10 * w, 10 * w + 1 + w)]
+    a = S2I.sample_probe_frames(frames)
+    assert a == S2I.sample_probe_frames(list(reversed(frames)))          # order of the input does not matter
+    assert len(a) == 14 and len({k.split("/")[0] for k in a}) == 14     # one frame from every window
+    assert a == sorted(a, key=lambda k: (k.split("/")[0], int(k.split("/")[1])))
+    assert S2I.sample_probe_frames(frames, seed=1) != a                  # the seed is what fixes it
+    assert S2I.SAMPLE_SEED == 20261201
+
+
+def test_control_a_is_box_level():
+    sv = [[10.0, 10.0], [20.0, 20.0], [30.0, 30.0]] + [[60.0 + 3 * k, 45.0] for k in range(7)]
+    fr = {"sv": sv, "Ht": np.eye(3).tolist(), "inside": [True] * 10,
+          "r23_post": [_box(10.0, 12.3), _box(20.0, 20.0), _box(30.0, 30.0)]}
+    boxes = [[*_box(10.0, 13.0)[:4], 0.9, "p"],    # IoU 0.79 with r23's box, foot 3 ft from the player: found
+             [*_box(20.0, 23.5)[:4], 0.9, "p"],    # IoU 0.26: not found
+             [*_box(30.0, 30.0)[:4], 0.4, "p"]]    # below the score: not found
+    a = S2I.control_a(fr, boxes, 0.5)
+    assert (a["hits"], a["found"]) == (3, 1)
+    assert a["margins"] == [0.2, 2.5, 2.5]                               # r23's first hit sits 0.2 ft inside the gate
+    off = [[*_box(10.0, 54.0)[:4], 0.9, "p"]]                            # same box shape, but off the court plus 3 ft
+    fr2 = {**fr, "r23_post": [_box(10.0, 54.0)], "sv": [[10.0, 52.0]] + sv[1:]}
+    assert S2I.control_a(fr2, off, 0.5)["found"] == 0
+
+
+def test_parser_from_source_runs_get_args_parser_alone():
+    text = ("import torch\nfrom common import *\nassert False, 'never imported'\n"
+            "def get_args_parser():\n    parser = argparse.ArgumentParser('x', add_help=False)\n"
+            "    parser.add_argument('--num_queries', default=200, type=int)\n"
+            "    parser.add_argument('--with_box_refine', default=False, action='store_true')\n"
+            "    parser.add_argument('--aps', default=0, type=int)\n"
+            "    parser.add_argument('--batch_size', default=2, type=int)\n"
+            "    parser.add_argument('--device', default='cuda')\n    return parser\n")
+    a = S2I.parser_from_source(text).parse_args(S2I.MODEL_FLAGS)
+    assert (a.num_queries, a.with_box_refine, a.aps, a.batch_size, a.device) == (1000, True, 1, 1, "cpu")
+
+
+@pytest.fixture
+def fake_upstream(tmp_path, monkeypatch):
+    """A package shaped like the clone's lib/ops: a functions module that imports the compiled op at module level and
+    holds a pure function. The fake function is order-sensitive, so a mis-routed argument would change its output."""
+    f = tmp_path / "ops" / "functions"
+    f.mkdir(parents=True)
+    (tmp_path / "ops" / "__init__.py").write_text("")
+    (f / "__init__.py").write_text("from .ms_deform_attn_func import MSDeformAttnFunction\n")
+    (f / "ms_deform_attn_func.py").write_text(
+        "import torch\nfrom torch.autograd import Function\nimport MultiScaleDeformableAttention as MSDA\n\n"
+        "class MSDeformAttnFunction(Function):\n    @staticmethod\n"
+        "    def forward(ctx, value, value_spatial_shapes, value_level_start_index, sampling_locations, "
+        "attention_weights, im2col_step):\n"
+        "        return MSDA.ms_deform_attn_forward(value, value_spatial_shapes, value_level_start_index, "
+        "sampling_locations, attention_weights, im2col_step)\n\n"
+        "def ms_deform_attn_core_pytorch(value, value_spatial_shapes, sampling_locations, attention_weights):\n"
+        "    N, S, M, D = value.shape\n    Lq = sampling_locations.shape[1]\n"
+        "    t = value.sum() + 10 * value_spatial_shapes.sum() + 100 * sampling_locations.sum() "
+        "+ 1000 * attention_weights.sum()\n"
+        "    return t * torch.ones(N, Lq, M * D)\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "ops" or k.startswith("ops.")
+             or k == S2I.SHIM_NAME}
+    yield
+    for k in [k for k in sys.modules if k == "ops" or k.startswith("ops.") or k == S2I.SHIM_NAME]:
+        sys.modules.pop(k)
+    sys.modules.update(saved)
+
+
+def test_shim_routes_to_the_pure_function(fake_upstream):
+    pytest.importorskip("torch")
+    info = S2I.install_shim()
+    import ops.functions  # noqa: F401  (the clone's import path, through the shim)
+    assert info["routes_to"].endswith("ms_deform_attn_core_pytorch")
+    c = S2I.shim_check()
+    assert c["equal"] and c["shape"] == [1, 5, 8]
+    with pytest.raises(RuntimeError):
+        sys.modules[S2I.SHIM_NAME].ms_deform_attn_backward()
+    with pytest.raises(SystemExit):                                     # never installed twice
+        S2I.install_shim()
+
+
+def test_shim_check_catches_a_wrong_route(fake_upstream):
+    pytest.importorskip("torch")
+    S2I.install_shim()
+    import ops.functions  # noqa: F401
+    sys.modules[S2I.SHIM_NAME].ms_deform_attn_forward = (
+        lambda v, s, st, loc, w, step: sys.modules[S2I.FUNC_MODULE].ms_deform_attn_core_pytorch(v, s, w, loc))
+    assert not S2I.shim_check()["equal"]
+
+
+class _Other:
+    pass
+
+
+def test_load_exceptions_are_narrow(tmp_path):
+    torch = pytest.importorskip("torch")
+    p = tmp_path / "ck.pth"
+    torch.save({"model": {"a.weight": torch.ones(2), "a.total_ops": torch.zeros(1), "b.total_params": torch.zeros(1)},
+                "args": argparse.Namespace(num_queries=1000), "epoch": 49}, p)
+    sd, rec = S2I.load_checkpoint(p)
+    assert sorted(sd) == ["a.weight"] and rec["dropped_keys"] == ["a.total_ops", "b.total_params"]
+    assert len(rec["exceptions"]) == 2 and rec["strict"]
+    q = tmp_path / "other.pth"
+    torch.save({"model": {"a.weight": torch.ones(2)}, "extra": _Other()}, q)
+    with pytest.raises(SystemExit):                                     # any other class is a hard stop
+        S2I.load_checkpoint(q)
+
+
+def test_venv_steps_import_only_this_file_and_s2_helpers():
+    for fn in (S2I.check_source, S2I.load_detector, S2I._venv_common, S2I.cmd_run, S2I.install_shim,
+               S2I.shim_check, S2I.load_checkpoint):
+        src = inspect.getsource(fn)
+        assert "from tools" not in src and "import tools" not in src, fn.__name__
+    top = [n for n in ast.parse(inspect.getsource(S2I)).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert {n.module for n in top if isinstance(n, ast.ImportFrom)} <= {"__future__", "pathlib", "tools.p8_c1reach_s2"}
+    assert S2I.WEIGHTS_SHA is None and S2I.WEIGHTS_SIZE is None         # nothing downloaded yet
+
+
+def test_writes_and_names():
+    src = inspect.getsource(S2I)
+    tree = ast.parse(src)
+    w = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "write_atomic"]
+    a = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "atomic_write"]
+    assert w == ["out_d / ('iterdetr_probe.json' if probe else 'iterdetr.json')"]
+    assert a == ["REPO / 'reports' / 'research' / name"]
+    assert "gsw_sac" not in src and "hou_cle" not in src
