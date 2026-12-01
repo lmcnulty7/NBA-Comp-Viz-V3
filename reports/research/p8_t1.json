@@ -1,0 +1,39 @@
+{
+ "what": "P8 T1: the structure of the team row's colour errors (docs/research/P8_t1g1.md); report only",
+ "git": {
+  "head": "ef96539f92874b1814796270ab966a4bd955c26e",
+  "tools_and_sportvu_clean": true
+ },
+ "games": {
+  "gsw_cha_2016": {
+   "current": 0.8101424639792779,
+   "O1": 0.9048891047434029,
+   "colour_errors": 2341,
+   "failed_windows": 8,
+   "windows": 56,
+   "M1_share_in_failed": 0.1618966253737719,
+   "top10pct_share": 0.36480136693720633,
+   "M2_crop_ratio": 0.5,
+   "wrong_tracks": 210,
+   "right_tracks": 932,
+   "median_crops_wrong": 2.5,
+   "median_crops_right": 5.0,
+   "reading": "crop-limited"
+  },
+  "gsw_bkn_2015": {
+   "current": 0.8572458543619322,
+   "O1": 0.8979812545061283,
+   "colour_errors": 1017,
+   "failed_windows": 4,
+   "windows": 65,
+   "M1_share_in_failed": 0.13077679449360866,
+   "top10pct_share": 0.35496558505408066,
+   "M2_crop_ratio": 0.5,
+   "wrong_tracks": 145,
+   "right_tracks": 976,
+   "median_crops_wrong": 2.0,
+   "median_crops_right": 4.0,
+   "reading": "crop-limited"
+  }
+ }
+}
