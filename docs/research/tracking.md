@@ -105,6 +105,20 @@ the rows are here so a reader can place our numbers, not rank them. Metres conve
 - Detection (weakness 1). SportsMOT's basketball split (720p, boxes on athletes) is in-domain training data for
   the detector, but it is CC BY-NC 4.0 and may not be redistributed (SportsMOT GitHub page), the concern already
   logged in docs/DATA_SOURCES.md.
+- Refresh 2026-12 (fetched 2026-12-01, abstract pages only). Tracker and identity papers since 2026-11-16, none
+  with a number we can set beside ours:
+  - Jia et al. (2026, arXiv:2611.35479), PI-MOT, an end-to-end tracker that adds tracking priors to query
+    interaction. Its abstract page reports HOTA 77.0 on SportsMOT (all sports, not basketball alone), 70.7 on
+    DanceTrack and 62.5 on MOT20. Not directly comparable to our id switches per possession (weakness 3): different
+    metric, different data (SportsMOT clips with ground-truth boxes for training, not our 2015-16 broadcast
+    windows), and no per-sport number. It attacks identity in general, so it is context only; no row in the
+    benchmark table.
+  - Siv, Mancas and Gosselin (2026, arXiv:2611.25283), online appearance banks and registered recognition for
+    persistent identity. On six SportsMOT clips StrongSORT scored IDF1 79.44 and HOTA 84.72 and beat both of their
+    gallery variants; their gains appear on eleven videos that include two game-footage compilations, and the
+    registered-recognition numbers use ground-truth crops from about 20% of frames, so they are not a fair
+    stand-in. Not directly comparable to ours (ground-truth boxes, different metric, different footage). It is
+    a caution, not a result: appearance banks did not beat a plain tracker on sports clips.
 
 ## 6. Pre-registered experiments
 
@@ -368,6 +382,8 @@ All fetched 2026-11-16. Numbers were read in the PDF or on the page named.
 | DINOv2, arXiv abstract | https://arxiv.org/abs/2304.07193 | E1 ablation |
 | TOTNet, arXiv abstract | https://arxiv.org/abs/2508.09650 | Checked and not used: no basketball data |
 | Consensus search, "broadcast video tracking validity vs optical tracking" | https://consensus.app | Found Crang, Bassek, Theiner |
+| PI-MOT, arXiv abstract (2026-12-01) | https://arxiv.org/abs/2611.35479 | Recent work (refresh 2026-12) |
+| Siv et al. persistent identity, arXiv abstract (2026-12-01) | https://arxiv.org/abs/2611.25283 | Recent work (refresh 2026-12) |
 
 Dropped because they could not be checked at the source: a vendor blog's 56% jersey accuracy for a small VLM
 (a blog, not a paper); the journal version and page numbers of Basketball-SORT (seen only in a search snippet);

@@ -62,6 +62,14 @@ published counterpart.
 - Hierarchical priors: Gong and Chen (2024, JQAS 20(3): 193-217, doi:10.1515/jqas-2022-0120) report improved
   prediction of player plus-minus with a hierarchical Bayesian model that pools by position. This is a candidate prior
   for E2 if the player-sum prior is too weak for new players.
+- Refresh 2026-12 (fetched 2026-12-01, abstract page only). Yu, Zhang, Crandall and Hu (2026, arXiv:2611.33820,
+  "Shooting for Fit") model how teammate mix changes a player's shot selection, frequency and efficiency, with
+  Bayesian shot-chart models, and give an offensive value with an interval for five-player lineups that never played
+  together; they report a better prediction of offensive performance than individual-value approaches, on two
+  held-out seasons. The abstract page gives no size for the gain, so there is no number to set beside ours. It
+  speaks to our first weakness (lineups seen rarely) and to gravity, but it rates offense only, on shot charts,
+  not our possession-level RAPM. Not directly comparable. No proposal: it does not attack a weakness we measured
+  with a test we can run on our data.
 
 ## 6. Pre-registered experiments
 
@@ -134,3 +142,4 @@ game, 2000 resamples, 95 percent percentile intervals, paired on the same resamp
 - Petridis and Pelechrinis 2026, L-RAPM: [arXiv abstract](https://arxiv.org/abs/2601.15000), [PDF](https://arxiv.org/pdf/2601.15000) (Sections 3 and 4).
 - Watts, Pipping-Gamon and Wyner 2026, Dummy RAPM: [arXiv abstract](https://arxiv.org/abs/2608.19454), [PDF](https://arxiv.org/pdf/2608.19454) (Table 2, Section 5.1).
 - Gong and Chen 2024: [RePEc record](https://econpapers.repec.org/RePEc:bpj:jqsprt:v:20:y:2024:i:3:p:193-217:n:1003) (abstract only; the publisher page refused the request, so no number from it is quoted).
+- Yu et al. 2026, Shooting for Fit: [arXiv abstract](https://arxiv.org/abs/2611.33820) (fetched 2026-12-01; abstract only, no number quoted).
