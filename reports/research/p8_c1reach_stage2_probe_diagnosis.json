@@ -1,0 +1,208 @@
+{
+ "what": "P8 C1 reach stage 2, S2-C probe: post hoc diagnosis of the failed positive control (13.11); not a gate, reach not scored",
+ "boxes_sha256": "e70f800326225becae8407103f289af0fd5980e316e169582ea1dbedaee6849b",
+ "score": 0.5,
+ "iou": 0.3,
+ "foot_ft": 3.0,
+ "frames": [
+  "gsw_bkn_2015_s00_w00/126",
+  "gsw_bkn_2015_s00_w00/288",
+  "gsw_bkn_2015_s00_w00/480",
+  "gsw_bkn_2015_s00_w00/558",
+  "gsw_bkn_2015_s00_w00/78"
+ ],
+ "r23_hits": 33,
+ "crowd_reached": 25,
+ "unreached": 8,
+ "counts": {
+  "i": 0,
+  "ii": 1,
+  "iii": 1,
+  "other": 6
+ },
+ "context_held_teacher_reached_same_frames": 32,
+ "bottom_offset_px_all_overlaps": [
+  -77.4,
+  -6.8,
+  -4.6,
+  1.1,
+  1.7,
+  4.0,
+  10.1,
+  17.1,
+  50.6,
+  54.9
+ ],
+ "rows": [
+  {
+   "frame": "gsw_bkn_2015_s00_w00/78",
+   "player": 0,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 171.7,
+   "r23_foot_from_player_ft": 2.37,
+   "overlaps": [
+    {
+     "iou": 0.842,
+     "bottom_offset_px": 1.7,
+     "score": 1.0,
+     "foot_from_r23_ft": 0.38,
+     "foot_from_player_ft": 2.75,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/78",
+   "player": 5,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 145.5,
+   "r23_foot_from_player_ft": 2.45,
+   "overlaps": [
+    {
+     "iou": 0.884,
+     "bottom_offset_px": -6.8,
+     "score": 0.979,
+     "foot_from_r23_ft": 1.51,
+     "foot_from_player_ft": 2.79,
+     "court_kept": true,
+     "assigned_to": null
+    },
+    {
+     "iou": 0.339,
+     "bottom_offset_px": 54.9,
+     "score": 0.977,
+     "foot_from_r23_ft": 10.93,
+     "foot_from_player_ft": 11.64,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/78",
+   "player": 7,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 168.8,
+   "r23_foot_from_player_ft": 2.38,
+   "overlaps": [
+    {
+     "iou": 0.928,
+     "bottom_offset_px": 1.1,
+     "score": 1.0,
+     "foot_from_r23_ft": 0.18,
+     "foot_from_player_ft": 2.53,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/126",
+   "player": 8,
+   "class": "iii",
+   "why": null,
+   "r23_box_height_px": 157.9,
+   "r23_foot_from_player_ft": 2.39,
+   "overlaps": [
+    {
+     "iou": 0.844,
+     "bottom_offset_px": -4.6,
+     "score": 0.999,
+     "foot_from_r23_ft": 0.92,
+     "foot_from_player_ft": 3.3,
+     "court_kept": true,
+     "assigned_to": 5
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/288",
+   "player": 1,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 174.8,
+   "r23_foot_from_player_ft": 2.21,
+   "overlaps": [
+    {
+     "iou": 0.869,
+     "bottom_offset_px": 10.1,
+     "score": 0.999,
+     "foot_from_r23_ft": 1.27,
+     "foot_from_player_ft": 3.48,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/288",
+   "player": 5,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 174.2,
+   "r23_foot_from_player_ft": 1.31,
+   "overlaps": [
+    {
+     "iou": 0.662,
+     "bottom_offset_px": 17.1,
+     "score": 0.998,
+     "foot_from_r23_ft": 1.98,
+     "foot_from_player_ft": 3.19,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/288",
+   "player": 8,
+   "class": "other",
+   "why": "assigned to no one (beyond the 2.5 ft gate from the player)",
+   "r23_box_height_px": 179.0,
+   "r23_foot_from_player_ft": 2.26,
+   "overlaps": [
+    {
+     "iou": 0.769,
+     "bottom_offset_px": 4.0,
+     "score": 0.999,
+     "foot_from_r23_ft": 0.66,
+     "foot_from_player_ft": 2.92,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  },
+  {
+   "frame": "gsw_bkn_2015_s00_w00/558",
+   "player": 8,
+   "class": "ii",
+   "why": null,
+   "r23_box_height_px": 164.5,
+   "r23_foot_from_player_ft": 2.27,
+   "overlaps": [
+    {
+     "iou": 0.307,
+     "bottom_offset_px": -77.4,
+     "score": 0.981,
+     "foot_from_r23_ft": 12.98,
+     "foot_from_player_ft": 10.74,
+     "court_kept": true,
+     "assigned_to": null
+    },
+    {
+     "iou": 0.504,
+     "bottom_offset_px": 50.6,
+     "score": 0.962,
+     "foot_from_r23_ft": 7.37,
+     "foot_from_player_ft": 9.58,
+     "court_kept": true,
+     "assigned_to": null
+    }
+   ]
+  }
+ ]
+}
