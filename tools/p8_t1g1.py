@@ -169,6 +169,29 @@ def classify(fl: dict) -> str:
     return "E" if fl["near_ft"] <= NEAR_FT else "F"
 
 
+def watch_files(game: str, stems: list, r: dict) -> list:
+    """ml-review fix (2026-12-01): the protection watch covers this game's own window files only, as D214 did
+    (P8_teambound.md 9.12 (5)), so no file of any other game is hashed."""
+    from tools import p8_rebaseline as RB
+    allowed(game)
+    bad = [s for s in stems if not s.startswith(game + "_")]
+    if bad:
+        raise SystemExit(f"{WHO}: windows not of {game}: {bad[:3]}")
+    files = []
+    for s in sorted(stems):
+        files += sorted((r["ref"] / "builds" / "r23").glob(f"{s}_*"))
+        files += sorted((r["ref"] / "label_build").glob(f"{s}*"))
+        files += [r["ref"] / "cache" / "scorecard" / f"{s}.json",
+                  RB.truths(r)[game]["current"] / "labels" / game / f"{s}.jsonl"]
+    files += [r["ms"] / "truth_accept" / f"{game}.json", r["ref"] / "truth_accept" / f"{game}.json"]
+    return files
+
+
+def watch(game: str, stems: list, r: dict) -> dict:
+    from tools import p8_rebaseline as RB
+    return {str(p.relative_to(p.anchor)): RB.sha256(p) if p.exists() else "absent" for p in watch_files(game, stems, r)}
+
+
 def git_head() -> dict:
     from tools.p8_common import REPO
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
@@ -209,7 +232,6 @@ def g1collect(game: str) -> dict:
     guard(tags, WHO)
     score = RB.read_json(r["ref"] / "rebaseline" / f"score__{game}__current.json")
     root = RB.truths(r)[game]["current"]
-    watched = {k: RB.manifest(r[k], ("labels", "builds", "cache")) for k in ("ref", "ms")}
     t0 = time.time()
     P = F.install_paths()
     S.load_fixed_constants()
@@ -227,6 +249,7 @@ def g1collect(game: str) -> dict:
     guard(stems, WHO)
     if sorted(score["windows"]) != stems:
         raise SystemExit(f"{WHO}: {game}: the windows differ from D202's score record")
+    watched = watch(game, stems, r)                  # ml-review fix: this game's window files only
     frames_out, ghosts_out = [], []
     for wi, w in enumerate(wins):
         s = w["window"]
@@ -294,8 +317,9 @@ def g1collect(game: str) -> dict:
         if (nb, ng) != (want.get("nr_boxes"), want.get("nr_ghosts")) or (nb, ng) != (st["nr_boxes"], st["nr_ghosts"]):
             raise SystemExit(f"{WHO}: D202 gate failed on {s}: mine {(nb, ng)}, D202 "
                              f"{(want.get('nr_boxes'), want.get('nr_ghosts'))}")
-    after = {k: RB.manifest(r[k], ("labels", "builds", "cache")) for k in ("ref", "ms")}
+    after = watch(game, stems, r)
     out = {"game": game, "design": "docs/research/P8_t1g1.md", "git": head, "windows": len(stems),
+           "watch": {"files": len(watched), "scope": "this game's window files and truth_accept records"},
            "gate": {"passes": True, "fields": ["nr_boxes", "nr_ghosts"]}, "frames": frames_out, "ghosts": ghosts_out,
            "manifest_unchanged": after == watched, "seconds": round(time.time() - t0, 1)}
     d = r["ref"] / "t1g1"
@@ -367,7 +391,14 @@ def g1report(args) -> dict:
         for gst in rec["ghosts"]:
             persist[(gst["wi"], gst["cid"])] = persist.get((gst["wi"], gst["cid"]), 0) + 1
         pv = [persist[(gst["wi"], gst["cid"])] for gst in rec["ghosts"] if gst["cid"] is not None]
+        subs = {}
+        for gst in rec["ghosts"]:
+            if classify(gst) == "A":
+                key = "+".join(k for k in ("a1", "a2", "a3") if gst[k])
+                subs[key] = subs.get(key, 0) + 1
         out["games"][g] = {"shares": sh, "P_share_of_ghosts": sh["P"]["count"] / max(1, sh["all"]["count"]),
+                           "A_subflags": dict(sorted(subs.items())), "collect_seconds": rec["seconds"],
+                           "watch_files": (rec.get("watch") or {}).get("files"),
                            "A_collateral_share_of_non_ghost_boxes": hits_on_A / hits if hits else None,
                            "ghost_track_frames_quantiles_10_50_90": [float(q) for q in np.quantile(pv, [0.1, 0.5, 0.9])]
                            if pv else None, "git": rec["git"], "seconds": rec["seconds"]}

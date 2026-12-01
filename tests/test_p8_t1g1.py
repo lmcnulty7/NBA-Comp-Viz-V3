@@ -82,3 +82,43 @@ def test_scope_and_writes():
     a = [ast.unparse(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "atomic_write"]
     assert a == ["REPO / 'reports' / 'research' / 'p8_t1.json'", "d / f'{game}.json'",
                  "REPO / 'reports' / 'research' / 'p8_g1.json'"]
+
+
+def test_allowed_refuses_held_out_names():
+    for name in ("hou_cle_2016", "12.16.2015.PHX.at.GSW", "gsw_sac_2015"):
+        with pytest.raises(SystemExit):
+            T.allowed(name)
+    T.allowed("gsw_cha_2016")
+
+
+def test_reference_acc_reads_d214s_record():
+    rec = {"per_game": {"gsw_cha_2016": {"accuracy": {"current": 0.81, "O1": 0.905}}}}
+    assert T.reference_acc(rec, "gsw_cha_2016", "O1") == 0.905
+    assert T.reference_acc(rec, "gsw_bkn_2015", "O1") is None
+
+
+def test_watch_holds_no_other_games_files(tmp_path, monkeypatch):
+    from tools import p8_rebaseline as RB
+    ref, ms = tmp_path / "ref", tmp_path / "ms"
+    other = "hou" + "_cle_2016"
+    for root in (ref, ms):
+        (root / "builds" / "r23").mkdir(parents=True)
+        (root / "label_build").mkdir()
+        (root / "cache" / "scorecard").mkdir(parents=True)
+        (root / "truth_accept").mkdir()
+        (root / "labels" / "gsw_cha_2016").mkdir(parents=True)
+    for s in ("gsw_cha_2016_s00_w00", f"{other}_s00_w00"):
+        (ref / "builds" / "r23" / f"{s}_frames.json").write_text("{}")
+        (ref / "label_build" / f"{s}.mp4").write_text("x")
+        (ref / "cache" / "scorecard" / f"{s}.json").write_text("{}")
+    r = {"ref": ref, "ms": ms, "ws": tmp_path / "ws"}
+    monkeypatch.setattr(RB, "truths", lambda rr: {"gsw_cha_2016": {"current": ms}})
+    files = T.watch_files("gsw_cha_2016", ["gsw_cha_2016_s00_w00"], r)
+    assert files and not any(other in str(p) for p in files)
+    assert any(p.name == "gsw_cha_2016_s00_w00_frames.json" for p in files)
+    with pytest.raises(SystemExit):
+        T.watch_files("gsw_cha_2016", [f"{other}_s00_w00"], r)
+    w = T.watch("gsw_cha_2016", ["gsw_cha_2016_s00_w00"], r)
+    assert not any(other in k for k in w)
+    src = inspect.getsource(T)
+    assert "RB.manifest" not in src                                     # the unscoped manifest is gone
