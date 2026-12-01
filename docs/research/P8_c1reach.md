@@ -468,3 +468,15 @@ download wait for Lucien's yes; nothing of CrowdDet's is fetched until then.
   assignment can move when boxes are added).
 - Wording on 13.8's referee boxes: the frame-by-frame R_post check proves the stored candidate file is unchanged since
   step A read it; the frame's identity rests on R1.
+
+**13.10 The download (2026-12-01; after D219, Lucien's yes; before the probe).**
+- The environment: a separate venv in the P8 data folder, outside iCloud and the repository, made from the system
+  Python 3.13.3 with torch 2.15.0, torchvision 0.29.2, OpenCV 5.1.0 and NumPy 2.5.5. Nothing was installed into the
+  frozen python or the teachers venv.
+- The code: github.com/xg-chu/CrowdDet cloned and checked out at e3620a6bb300256fb8b460948138839ca5dc7c5f, clean.
+- The weights: rcnn_emd_refine.pth from the README's Google Drive file (id 1jk_b7Ws528uCfEgOesLS_iBsqXcHl2Ju),
+  fetched through Drive's direct-download endpoint for that same file into a new, empty folder: 338,856,386 bytes,
+  SHA-256 6642adf463e9728b7544c452f056898272a197dd2cf9fedb11eb7f4e90ed23fd, a PyTorch legacy (non-zip) pickle, not an
+  HTML page. The weights are not in git.
+- tools/p8_c1reach_s2.py now pins WEIGHTS_SHA and WEIGHTS_SIZE to those values; docs/DATA_SOURCES.md's row says
+  downloaded, with the date, the commit and the SHA-256.
