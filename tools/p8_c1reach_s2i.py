@@ -51,6 +51,16 @@ EARLY_N = 5                                                      # 14.5: timing 
 CAP_PROBE_S, CAP_DETECT_S = 15 * 60, 60 * 60
 GO_FRACTION = 0.8                                                # finding 5: the GO needs a projection of at most 48 min
 SMOKE_PASSES = 3
+SAFE_GLOBALS = None                                              # finding 4: the checkpoint's pickle globals, registered
+                                                                 # by the download amendment from scan_globals
+FOOT_SHARE_MARGIN, FOOT_MEDIAN_MARGIN_FT = 0.05, 0.3             # finding 2: the truth-aligned foot check's margins
+DUP_NMS_IOU = 0.7                                                # finding 3: the duplicates sensitivity
+NAIVE_ATOL = 1e-5                                                # finding 7: check (b')
+PAUSED_FOOT = "not measurable at the 2.5 ft gate; paused"
+NOT_ROBUST_DUP = "passes, not robust to duplicates: no arm"
+BESIDE = {"S2-C": "reports/research/p8_c1reach_stage2_probe.json",
+          "status": "S2-C failed at its probe and stopped (P8_c1reach.md 13.11); S2-I is reported beside it, never as its rescue"}
+PROBE_REPORT = Path(__file__).resolve().parents[1] / "reports" / "research" / "p8_c1reach_s2i_probe.json"
 
 
 def iter_home() -> Path:
@@ -102,6 +112,92 @@ def parser_from_source(text: str):
     return ns["get_args_parser"]()
 
 
+def naive_ms_deform_attn(value, shapes, loc, w) -> np.ndarray:
+    """Finding 7, check (b'): multi-scale deformable attention written from the CUDA kernel's formula, in float64 and
+    loops, sharing no code with the clone. Per level l of size (H, W), a sampling location (x, y) in [0, 1] maps to the
+    pixel h = y * H - 0.5, w = x * W - 0.5; the bilinear weights of its four corners apply only to corners inside the
+    map (zero padding per corner). value (N, S, M, D) with each level flattened row-major, loc (N, Lq, M, L, P, 2) as
+    (x, y), w (N, Lq, M, L, P) -> (N, Lq, M * D)."""
+    v = np.asarray(value, np.float64)
+    loc = np.asarray(loc, np.float64)
+    w = np.asarray(w, np.float64)
+    shapes = [(int(h), int(wd)) for h, wd in np.asarray(shapes)]
+    N, S, M, D = v.shape
+    _, Lq, _, L, P, _ = loc.shape
+    starts = np.concatenate([[0], np.cumsum([h * wd for h, wd in shapes])[:-1]])
+    out = np.zeros((N, Lq, M, D))
+    for n in range(N):
+        for q in range(Lq):
+            for m in range(M):
+                for lv, (H, W) in enumerate(shapes):
+                    for pt in range(P):
+                        x, y = loc[n, q, m, lv, pt]
+                        hi, wi = y * H - 0.5, x * W - 0.5
+                        h0, w0 = int(np.floor(hi)), int(np.floor(wi))
+                        dh, dw = hi - h0, wi - w0
+                        acc = np.zeros(D)
+                        for hh, ww, cw in ((h0, w0, (1 - dh) * (1 - dw)), (h0, w0 + 1, (1 - dh) * dw),
+                                           (h0 + 1, w0, dh * (1 - dw)), (h0 + 1, w0 + 1, dh * dw)):
+                            if 0 <= hh < H and 0 <= ww < W:
+                                acc += cw * v[n, starts[lv] + hh * W + ww, m]
+                        out[n, q, m] += w[n, q, m, lv, pt] * acc
+    return out.reshape(N, Lq, M * D)
+
+
+def scan_globals(path) -> list:
+    """Finding 4: the GLOBAL and STACK_GLOBAL references in a torch checkpoint's pickle, read with pickletools (nothing
+    is executed). A zip checkpoint's */data.pkl; a legacy file's first five pickles (magic, protocol, system info, the
+    object, the storage keys). -> sorted "module.name"."""
+    import io
+    import pickletools
+    import zipfile
+    blobs = []
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            blobs = [z.read(n) for n in z.namelist() if n.endswith("data.pkl")]
+    else:
+        with open(path, "rb") as fh:
+            for _ in range(5):
+                start = fh.tell()
+                for op, arg, pos in pickletools.genops(fh):
+                    pass
+                end = fh.tell()
+                fh.seek(start)
+                blobs.append(fh.read(end - start))
+    found = set()
+    for b in blobs:
+        strings, memo = [], {}
+        for op, arg, pos in pickletools.genops(io.BytesIO(b)):
+            if op.name == "GLOBAL":
+                found.add(arg.replace(" ", "."))
+            elif op.name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "SHORT_BINSTRING",
+                             "BINSTRING", "STRING"):
+                strings.append(arg)
+            elif op.name == "MEMOIZE" and strings:
+                memo[len(memo)] = strings[-1]
+            elif op.name in ("BINPUT", "LONG_BINPUT", "PUT") and strings:
+                memo[int(arg)] = strings[-1]
+            elif op.name in ("BINGET", "LONG_BINGET", "GET"):
+                if int(arg) in memo:
+                    strings.append(memo[int(arg)])
+            elif op.name == "STACK_GLOBAL":
+                if len(strings) < 2:
+                    raise SystemExit(f"{WHO}: a STACK_GLOBAL whose module and name could not be read")
+                found.add(f"{strings[-2]}.{strings[-1]}")
+    return sorted(found)
+
+
+def nms_boxes(boxes: list, score: float, iou: float = DUP_NMS_IOU) -> list:
+    """Finding 3's sensitivity: greedy NMS on the boxes at score or more, highest score first; a box overlapping a kept
+    one at IoU above iou is dropped."""
+    cand = sorted([b for b in boxes if b[4] >= score], key=lambda b: -b[4])
+    kept = []
+    for b in cand:
+        if all(box_iou(b, k) <= iou for k in kept):
+            kept.append(b)
+    return kept
+
+
 # ── the shim (14.3) ────────────────────────────────────────────────────────────────────────────────────────────────
 def install_shim() -> dict:
     """Registers a stand-in for the compiled MultiScaleDeformableAttention module before the clone imports it. Its
@@ -147,6 +243,28 @@ def shim_check(seed: int = 0) -> dict:
         a = fm.MSDeformAttnFunction.apply(value, shapes, start, loc, w, 64)
         b = fm.ms_deform_attn_core_pytorch(value, shapes, loc, w)
     return {"equal": bool(torch.equal(a, b)), "shape": list(a.shape), "seed": seed}
+
+
+def naive_check(seed: int = 1) -> dict:
+    """Finding 7, check (b'): the shim's MSDeformAttnFunction.apply against naive_ms_deform_attn on seeded tensors with
+    sampling locations in [-0.2, 1.2], so that zero padding at the borders is exercised; max abs difference at most
+    NAIVE_ATOL."""
+    import torch
+    fm = sys.modules[FUNC_MODULE]
+    g = torch.Generator().manual_seed(seed)
+    N, M, D, Lq, P = 1, 2, 3, 6, 4
+    shapes = torch.tensor([[5, 7], [3, 4]], dtype=torch.long)
+    start = torch.cat([shapes.new_zeros(1), (shapes[:, 0] * shapes[:, 1]).cumsum(0)[:-1]])
+    S, L = int((shapes[:, 0] * shapes[:, 1]).sum()), len(shapes)
+    value = torch.rand(N, S, M, D, generator=g)
+    loc = torch.rand(N, Lq, M, L, P, 2, generator=g) * 1.4 - 0.2
+    w = torch.rand(N, Lq, M, L, P, generator=g)
+    with torch.no_grad():
+        a = fm.MSDeformAttnFunction.apply(value, shapes, start, loc, w, 64).numpy()
+    b = naive_ms_deform_attn(value.numpy(), shapes.numpy(), loc.numpy(), w.numpy())
+    d = float(np.abs(a - b).max())
+    return {"max_abs_diff": d, "atol": NAIVE_ATOL, "passes": d <= NAIVE_ATOL, "seed": seed,
+            "locations": [-0.2, 1.2]}
 
 
 # ── the load (14.4) ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -208,7 +326,9 @@ def check_source(home: Path) -> dict:
     w = home / "weights" / WEIGHTS_NAME
     if sha256_file(w) != WEIGHTS_SHA or w.stat().st_size != WEIGHTS_SIZE:
         raise SystemExit(f"{WHO}: {WEIGHTS_NAME} does not hash or size as registered")
-    return {**out, "weights_sha256": WEIGHTS_SHA, "weights_size": WEIGHTS_SIZE, "weights_path": f"weights/{WEIGHTS_NAME}"}
+    if SAFE_GLOBALS is None or scan_globals(w) != sorted(SAFE_GLOBALS):
+        raise SystemExit(f"{WHO}: the checkpoint's pickle globals are not the registered list (finding 4)")
+    return {**out, "safe_globals": sorted(SAFE_GLOBALS), "weights_sha256": WEIGHTS_SHA, "weights_size": WEIGHTS_SIZE, "weights_path": f"weights/{WEIGHTS_NAME}"}
 
 
 def install_placeholders() -> dict:
@@ -287,6 +407,9 @@ def build_from_clone(home: Path) -> dict:
     check = shim_check()
     if not check["equal"]:
         raise SystemExit(f"{WHO}: the shim does not reproduce ms_deform_attn_core_pytorch exactly: {check}")
+    check["naive"] = naive_check()
+    if not check["naive"]["passes"]:
+        raise SystemExit(f"{WHO}: the shim does not match the kernel formula (b'): {check['naive']}")
     torch.set_num_threads(THREADS)
     model, _, post = build_model(args)
     if any((home / "torch_home").iterdir()):
@@ -392,21 +515,35 @@ def _venv_common(probe: bool) -> tuple:
     return out_d, inp, frames, home, check_source(home)
 
 
+def gate_probe_passed(out_d: Path) -> dict:
+    """Finding 6: detect only after a probe record whose report passed, with the same boxes."""
+    if not PROBE_REPORT.exists():
+        raise SystemExit(f"{WHO}: no probe report; detect needs a passed probe")
+    rep_ = json.loads(PROBE_REPORT.read_text())
+    rec = json.loads((out_d / "iterdetr_probe.json").read_text())
+    if rep_.get("passes") is not True:
+        raise SystemExit(f"{WHO}: the probe report does not pass; S2-I stopped")
+    if rep_.get("boxes_sha256") != rec["boxes_sha256"] or boxes_digest(rec["boxes"]) != rec["boxes_sha256"]:
+        raise SystemExit(f"{WHO}: the probe report's boxes_sha256 does not match the stored probe boxes")
+    return rec
+
+
 def cmd_run(args, probe: bool) -> dict:
+    if probe and (ref_root() / "c1reach" / "iterdetr_probe.json").exists():
+        raise SystemExit(f"{WHO}: a probe record exists; the probe runs once (finding 6)")
     out_d, inp, frames, home, src = _venv_common(probe)
     t0 = time.time()
     detect, versions = load_detector(home)
     t_load = time.time() - t0
     cap = CAP_PROBE_S if probe else CAP_DETECT_S
-    probe_rec = None
-    if not probe:                                    # 14.5: the sample's stored boxes, checked, to reproduce
-        probe_rec = json.loads((out_d / "iterdetr_probe.json").read_text())
-        if boxes_digest(probe_rec["boxes"]) != probe_rec["boxes_sha256"]:
-            raise SystemExit(f"{WHO}: the probe's stored boxes do not hash as recorded")
+    probe_rec = None if probe else gate_probe_passed(out_d)   # 14.5 and finding 6
     boxes, secs, stopped = {}, [], None
     for x in frames:
         if time.time() - t0 > cap:
-            raise SystemExit(f"{WHO}: past the {cap // 60}-minute cap; nothing is recorded")
+            if not probe:
+                raise SystemExit(f"{WHO}: past the {cap // 60}-minute cap; nothing is recorded")
+            stopped = f"past the {cap // 60}-minute probe cap"            # finding 5: a timing-fail record
+            break
         t1 = time.time()
         key = f"{x['window']}/{x['frame']}"
         boxes[key] = detect(out_d / x["png"])
@@ -427,7 +564,7 @@ def cmd_run(args, probe: bool) -> dict:
            "projected_full_s": round(per * len(inp["frames"]) + t_load, 0) if per else None,
            "boxes_per_frame": [len(v) for v in boxes.values()], "boxes": boxes, "boxes_sha256": boxes_digest(boxes),
            "probe_reproduced": None if probe else sorted(k for k in boxes if k in probe_rec["boxes"]),
-           "clone_clean_after": True, "seconds": round(time.time() - t0, 1)}
+           "clone_clean_after": True, "beside": BESIDE, "seconds": round(time.time() - t0, 1)}
     write_atomic(out_d / ("iterdetr_probe.json" if probe else "iterdetr.json"), json.dumps(out))
     print(json.dumps({k: out[k] for k in ("frames", "stopped_on_time", "seconds_per_frame", "projected_full_s")}))
     return out
@@ -452,6 +589,106 @@ def control_a(frame: dict, boxes: list, score: float, conf_floor=None) -> dict:
     hits = [(j, bi, d) for j, (bi, d) in pairs.items() if inside[j]]
     found = [any(box_iou(post[bi], b) >= CTRL_IOU for b in cb) for j, bi, d in hits]
     return {"hits": len(hits), "found": int(sum(found)), "margins": [round(MISS_FT - d, 3) for j, bi, d in hits]}
+
+
+def _best_foot(post_box, boxes, Ht, sv_j):
+    """The court-kept box with the highest IoU (CTRL_IOU or more) on r23's box -> its foot's distance to the player,
+    or None."""
+    from tools import p8_c1reach as C
+    from tools.p8_recallcause import feet_of
+    if not boxes:
+        return None
+    feet = feet_of(boxes, Ht)
+    keep = C.court_keep(feet)
+    best, bi = CTRL_IOU, None
+    for k, b in enumerate(boxes):
+        iou = box_iou(post_box, b)
+        if keep[k] and iou >= best:
+            best, bi = iou, k
+    return None if bi is None else float(np.hypot(*(feet[bi] - sv_j)))
+
+
+def foot_pairs(frame: dict, s_boxes: list, t_boxes: list) -> list:
+    """Finding 2: on each r23 in-frame hit that both S2-I (score 0.5) and the held teacher (its 0.1471) find at box level,
+    (S2-I's foot distance to SportVU, the teacher's), each from its best-IoU court-kept box on r23's box."""
+    from sportvu.eval import MISS_FT
+    from tools import p8_c1reach as C
+    from tools.p8_one2one import assign_1to1
+    from tools.p8_recallcause import feet_of
+    sv = np.asarray(frame["sv"], np.float64)
+    Ht = np.asarray(frame["Ht"], np.float64)
+    inside = np.asarray(frame["inside"], bool)
+    post = frame["r23_post"]
+    pairs = assign_1to1(feet_of(post, Ht), sv, np.zeros(len(post), bool), MISS_FT)
+    sb = [b for b in s_boxes if b[4] >= SCORE]
+    tb = [b for b in t_boxes if b[4] >= C.TEACHER_CONF]
+    out = []
+    for j, (bi, _) in pairs.items():
+        if not inside[j]:
+            continue
+        ds, dt = _best_foot(post[bi], sb, Ht, sv[j]), _best_foot(post[bi], tb, Ht, sv[j])
+        if ds is not None and dt is not None:
+            out.append((ds, dt))
+    return out
+
+
+def foot_check(pairs: list) -> dict:
+    """Finding 2's truth-aligned foot check, margins set before any S2-I number: flagged when S2-I's share within
+    2.5 ft is lower than the teacher's by more than FOOT_SHARE_MARGIN, or its median distance larger by more than
+    FOOT_MEDIAN_MARGIN_FT. A flag can turn a kill or short of the bar into PAUSED_FOOT; it never creates a pass."""
+    from sportvu.eval import MISS_FT
+    if not pairs:
+        return {"hits": 0, "flag": None}
+    a = np.asarray(pairs, np.float64)
+    sh_s, sh_t = float((a[:, 0] <= MISS_FT).mean()), float((a[:, 1] <= MISS_FT).mean())
+    md_s, md_t = float(np.median(a[:, 0])), float(np.median(a[:, 1]))
+    return {"hits": len(a), "share_within_2.5_s2i": round(sh_s, 4), "share_within_2.5_teacher": round(sh_t, 4),
+            "median_ft_s2i": round(md_s, 3), "median_ft_teacher": round(md_t, 3),
+            "flag": bool(sh_t - sh_s > FOOT_SHARE_MARGIN or md_s - md_t > FOOT_MEDIAN_MARGIN_FT)}
+
+
+def dup_increments(frame: dict, t_boxes: list, s_boxes: list, score: float) -> tuple:
+    """Finding 3: of the headline and apart increment reaches on one frame, how many come from an S2-I union box that
+    overlaps, at IoU 0.5 or more, another union box assigned to a different player. -> (increments, such)."""
+    from sportvu.eval import MISS_FT
+    from tools import p8_c1reach as C
+    from tools import p8_c1reach_s2 as S2
+    from tools.p8_one2one import assign_1to1
+    from tools.p8_recallcause import feet_of
+    sv = np.asarray(frame["sv"], np.float64)
+    Ht = np.asarray(frame["Ht"], np.float64)
+    tb = [b for b in t_boxes if b[4] >= C.TEACHER_CONF]
+    cb = [b for b in s_boxes if b[4] >= score]
+    ub = S2.union_boxes(tb, cb)
+    feet = feet_of(ub, Ht)
+    keep = np.where(C.court_keep(feet))[0] if len(ub) else np.zeros(0, int)
+    pairs = assign_1to1(feet[keep], sv, np.zeros(len(keep), bool), MISS_FT) if len(keep) else {}
+    owner = {int(keep[bi]): j for j, (bi, _) in pairs.items()}
+    box_of = {j: int(keep[bi]) for j, (bi, _) in pairs.items()}
+    st = S2.increment_marks(frame, t_boxes, s_boxes, score)
+    inc = [m["player"] for m in st["misses"] if m["increment"] and m["subclass"] in S2.HEADLINE + S2.APART]
+    such = 0
+    for j in inc:
+        k = box_of.get(j)
+        if k is None or k < len(tb):
+            continue
+        if any(o != k and owner[o] != j and box_iou(ub[k], ub[o]) >= CTRL_IOU for o in owner):
+            such += 1
+    return len(inc), such
+
+
+def final_action(main_reading: dict, nms_reading: dict, foot: dict) -> dict:
+    """Findings 2 and 3 on 13.8's reading: a flagged foot check turns a kill or short of the bar into PAUSED_FOOT; a
+    pass that is not a pass after NMS at DUP_NMS_IOU reads NOT_ROBUST_DUP, with no arm. Neither creates a pass."""
+    def is_pass(a):
+        return a.startswith("a training-arm design") or a.startswith("passes, not robust to the transfer residual")
+    a0 = main_reading["action"]
+    a = a0
+    if foot.get("flag") and a.startswith(("kill", "short of the bar")):
+        a = PAUSED_FOOT
+    if is_pass(a) and not is_pass(nms_reading["action"]):
+        a = NOT_ROBUST_DUP
+    return {"action": a, "before_checks": a0, "foot_check_flag": foot.get("flag"), "nms_action": nms_reading["action"]}
 
 
 def cmd_report(args) -> dict:
@@ -484,6 +721,7 @@ def cmd_report(args) -> dict:
     def controls(frames_, probe: bool):
         a = {"hits": 0, "found": 0, "margins": []}
         ta = {"hits": 0, "found": 0}
+        fp = []
         foot = foot_t = 0
         per_w = {}
         for x in frames_:
@@ -498,6 +736,7 @@ def cmd_report(args) -> dict:
             a["hits"] += ca["hits"]; a["found"] += ca["found"]; a["margins"] += ca["margins"]
             ta["hits"] += ct["hits"]; ta["found"] += ct["found"]
             foot += st["hits_reached_crowd"]; foot_t += C.frame_stats(x, tea["boxes"][key])["hits_reached"]
+            fp += foot_pairs(x, rec["boxes"][key], tea["boxes"][key])
             pw = per_w.setdefault(x["window"], [0, 0])
             pw[0] += ca["hits"]; pw[1] += ca["found"]
         h = a["hits"]
@@ -512,6 +751,7 @@ def cmd_report(args) -> dict:
                            "window_interval": [round(float(np.quantile(reps, 0.025)), 4),
                                                round(float(np.quantile(reps, 0.975)), 4)] if reps else None,
                            "passes": bool(h) and a["found"] / h >= CTRL_MIN},
+                "foot_check": foot_check(fp),
                 "reported": {"foot_gate_reach": foot / h if h else None,
                              "foot_gate_reach_held_teacher": foot_t / h if h else None,
                              "part_A_held_teacher": ta["found"] / ta["hits"] if ta["hits"] else None,
@@ -533,14 +773,19 @@ def cmd_report(args) -> dict:
                              "enough_hits": ctl["part_A"]["r23_hits"] >= MIN_HITS},
                   "timing": {"stopped_on_time": rec["stopped_on_time"], "seconds_per_frame": rec["seconds_per_frame"],
                              "projected_minutes": round(rec["projected_full_s"] / 60, 1) if rec["projected_full_s"] else None,
-                             "passes": timing_ok},
+                             "passes": timing_ok,
+                             "go_eligible": bool(timing_ok and rec["projected_full_s"] <= GO_FRACTION * CAP_DETECT_S)},
+                  "foot_check_reported": ctl["foot_check"],
                   "every_frame_has_boxes": bool(rec["boxes_per_frame"]) and all(k > 0 for k in rec["boxes_per_frame"]),
-                  "shim": v["shim"]["check"]["equal"], "clone_clean_after": rec["clone_clean_after"],
+                  "shim": v["shim"]["check"]["equal"], "shim_naive": v["shim"]["check"]["naive"]["passes"],
+                  "clone_clean_after": rec["clone_clean_after"],
                   "load_exceptions": v["load"]["exceptions"]}
         out = {"what": "P8 C1 reach stage 2 probe (S2-I, Iter-Deformable-DETR); checks and timing, reach not scored",
-               "source": rec["source"], "versions": v, "boxes_sha256": rec["boxes_sha256"], "checks": checks}
+               "beside": BESIDE, "source": rec["source"], "versions": v, "boxes_sha256": rec["boxes_sha256"],
+               "checks": checks}
         out["passes"] = bool(timing_ok and sample_ok and checks["sample"]["enough_hits"] and ctl["part_A"]["passes"]
-                             and checks["every_frame_has_boxes"] and checks["shim"] and checks["clone_clean_after"])
+                             and checks["every_frame_has_boxes"] and checks["shim"] and checks["shim_naive"]
+                             and checks["clone_clean_after"])
         name = "p8_c1reach_s2i_probe.json"
     else:
         if rec["frames"] != len(inp["frames"]) or not rec.get("probe_reproduced"):
@@ -562,15 +807,28 @@ def cmd_report(args) -> dict:
         main = S2.increment_table(inp, tea, rec, SCORE, None, e1, e1_keys, f_point, n_in, True)
         main["foot_gate_control_reported"] = main.pop("positive_control")
         main["control"] = ctl
-        cha = main["headline_increment"]["gsw_cha_2016"]
-        main["reading"] = (S2.reading(cha, main["headline_increment"]["pooled"]["point"], main["ghost_ok"],
-                                      round(ub["gap"], 4)) if ctl["part_A"]["passes"]
-                           else {"action": "part A fails; nothing is read"})
-        sens = {"referee_mask_0.5": S2.increment_table(inp, tea, rec, SCORE, refs, e1, e1_keys, f_point, n_in, True)}
+        rec_nms = {**rec, "boxes": {k: nms_boxes(v, SCORE) for k, v in rec["boxes"].items()}}
+        nms_t = S2.increment_table(inp, tea, rec_nms, SCORE, None, e1, e1_keys, f_point, n_in, True)
+
+        def read(t):
+            return S2.reading(t["headline_increment"]["gsw_cha_2016"], t["headline_increment"]["pooled"]["point"],
+                              t["ghost_ok"], round(ub["gap"], 4))
+        if ctl["part_A"]["passes"]:
+            main["reading_13_8"] = read(main)
+            nms_t["reading_13_8"] = read(nms_t)
+            main["reading"] = final_action(main["reading_13_8"], nms_t["reading_13_8"], ctl["foot_check"])
+        else:
+            main["reading"] = {"action": "part A fails; nothing is read"}
+        di = [dup_increments(x, tea["boxes"][f"{x['window']}/{x['frame']}"], rec["boxes"][f"{x['window']}/{x['frame']}"],
+                             SCORE) for x in inp["frames"]]
+        main["increments_on_overlapping_boxes"] = {"increments": sum(a for a, b in di), "such": sum(b for a, b in di)}
+        sens = {"nms_0.7": nms_t,
+                "referee_mask_0.5": S2.increment_table(inp, tea, rec, SCORE, refs, e1, e1_keys, f_point, n_in, True)}
         for sc in SENSITIVITIES:                     # reported only; they cannot rescue a failed 0.5 (13.8)
             sens[f"score_{sc}"] = S2.increment_table(inp, tea, rec, sc, None, e1, e1_keys, f_point, n_in, False)
         out = {"what": "P8 C1 reach stage 2 (S2-I, Iter-Deformable-DETR; docs/research/P8_c1reach.md section 14); "
-                       "report only; reported beside S2-C, never as its rescue", "inputs_head": inp["head"],
+                       "report only; reported beside S2-C, never as its rescue", "beside": BESIDE,
+               "inputs_head": inp["head"],
                "source": rec["source"], "versions": rec["versions"], "frames": rec["frames"], "seconds": rec["seconds"],
                "score": SCORE, "main": main, "sensitivities": sens,
                "union_baseline": {k: round(v, 5) for k, v in ub.items()},

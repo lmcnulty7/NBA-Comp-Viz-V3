@@ -1,6 +1,7 @@
 """tools/p8_c1reach_s2i.py (P8_c1reach.md section 14, a draft): the sampler, part A, the shim and the load rules."""
 
 import argparse
+import json
 import ast
 import inspect
 import sys
@@ -178,3 +179,90 @@ def test_placeholders_raise_on_use(monkeypatch):
         sys.modules.update(saved)
         if hasattr(tom, "_NewEmptyTensorOp"):
             monkeypatch.delattr(tom, "_NewEmptyTensorOp", raising=False)
+
+
+def test_naive_sampler_matches_grid_sample_and_pads_per_corner():
+    torch = pytest.importorskip("torch")
+    import torch.nn.functional as F
+    g = torch.Generator().manual_seed(3)
+    N, M, D, Lq, P = 1, 2, 3, 4, 2
+    shapes = [(4, 5), (2, 3)]
+    S, L = sum(h * w for h, w in shapes), len(shapes)
+    value = torch.rand(N, S, M, D, generator=g, dtype=torch.float64)
+    loc = torch.rand(N, Lq, M, L, P, 2, generator=g, dtype=torch.float64) * 1.4 - 0.2
+    w = torch.rand(N, Lq, M, L, P, generator=g, dtype=torch.float64)
+    ref = torch.zeros(N, Lq, M, D, dtype=torch.float64)                  # torch's own grid_sample, per level
+    start = 0
+    for lv, (H, W) in enumerate(shapes):
+        v = value[:, start:start + H * W].reshape(N, H, W, M, D).permute(0, 3, 4, 1, 2).reshape(N * M, D, H, W)
+        grid = (2 * loc[:, :, :, lv] - 1).permute(0, 2, 1, 3, 4).reshape(N * M, Lq, P, 2)
+        smp = F.grid_sample(v, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
+        smp = smp.reshape(N, M, D, Lq, P).permute(0, 3, 1, 4, 2)          # N, Lq, M, P, D
+        ref += (smp * w[:, :, :, lv, :, None]).sum(3)
+        start += H * W
+    got = S2I.naive_ms_deform_attn(value.numpy(), np.array(shapes), loc.numpy(), w.numpy())
+    assert np.abs(got - ref.reshape(N, Lq, M * D).numpy()).max() < 1e-12
+    one = np.ones((1, 4, 1, 1))                                          # a 2 x 2 map of ones
+    corner = S2I.naive_ms_deform_attn(one, np.array([[2, 2]]), np.zeros((1, 1, 1, 1, 1, 2)), np.ones((1, 1, 1, 1, 1)))
+    assert abs(float(corner[0, 0, 0]) - 0.25) < 1e-12                    # only one of four corners is inside
+
+
+def test_scan_globals_reads_without_executing(tmp_path):
+    torch = pytest.importorskip("torch")
+    ck = {"model": {"a": torch.ones(2)}, "args": argparse.Namespace(q=1), "epoch": 49}
+    for legacy in (False, True):
+        p = tmp_path / f"ck{int(legacy)}.pth"
+        torch.save(ck, p, _use_new_zipfile_serialization=not legacy)
+        g = S2I.scan_globals(p)
+        assert "argparse.Namespace" in g and any("_rebuild_tensor" in x for x in g), (legacy, g)
+        assert g == sorted(set(g))
+
+
+def test_nms_and_foot_check_and_final_action():
+    b = [[0, 0, 10, 10, 0.9, "p"], [0, 0, 10, 9, 0.8, "p"], [20, 0, 30, 10, 0.7, "p"], [0, 0, 10, 10, 0.4, "p"]]
+    assert S2I.nms_boxes(b, 0.5) == [b[0], b[2]]
+    ok = S2I.foot_check([(1.0, 1.0)] * 20)
+    assert ok["flag"] is False
+    assert S2I.foot_check([(1.0, 1.0)] * 18 + [(3.0, 1.0)] * 2)["flag"] is True       # share 0.90 vs 1.00
+    assert S2I.foot_check([(1.4, 1.0)] * 20)["flag"] is True                          # median 0.4 ft larger
+    kill = {"action": "kill: the CrowdHuman-detector line is closed for these sources"}
+    short = {"action": "short of the bar: no arm; the detector line stays paused"}
+    pas = {"action": "a training-arm design is justified (a union label set; E1b 2b's full bound first)"}
+    assert S2I.final_action(kill, kill, {"flag": True})["action"] == S2I.PAUSED_FOOT
+    assert S2I.final_action(short, short, {"flag": True})["action"] == S2I.PAUSED_FOOT
+    assert S2I.final_action(kill, kill, {"flag": False})["action"] == kill["action"]
+    assert S2I.final_action(pas, short, {"flag": False})["action"] == S2I.NOT_ROBUST_DUP
+    assert S2I.final_action(pas, pas, {"flag": True})["action"] == pas["action"]       # the foot flag never makes a pass
+    assert S2I.final_action(short, pas, {"flag": False})["action"] == short["action"]
+
+
+def test_dup_increments_counts_overlapping_s2i_boxes():
+    sv = [[10.0, 10.0], [11.0, 10.0]] + [[60.0 + 3 * k, 45.0] for k in range(8)]
+    fr = {"sv": sv, "Ht": np.eye(3).tolist(), "inside": [True] * 10, "r23_post": [], "r23_low": [],
+          "c1": [{"player": 0, "pid": 1, "unit": "D-i", "subclass": "C1a_other"}]}
+    s_boxes = [[9.4, 4.0, 11.4, 10.0, 0.9, "p"], [10.0, 4.0, 12.0, 10.0, 0.9, "p"]]   # IoU 0.54, two players
+    assert S2I.dup_increments(fr, [], s_boxes, 0.5) == (1, 1)
+    assert S2I.dup_increments(fr, [], s_boxes[:1], 0.5) == (1, 0)
+
+
+def test_probe_runs_once_and_detect_needs_a_passed_probe(tmp_path, monkeypatch):
+    (tmp_path / "c1reach").mkdir()
+    monkeypatch.setenv("V3_P8_ROOT", str(tmp_path))
+    (tmp_path / "c1reach" / "iterdetr_probe.json").write_text("{}")
+    with pytest.raises(SystemExit, match="runs once"):
+        S2I.cmd_run(None, True)
+    boxes = {"w/1": [[0, 0, 1, 1, 0.9, "person"]]}
+    rec = {"boxes": boxes, "boxes_sha256": S2I.boxes_digest(boxes)}
+    (tmp_path / "c1reach" / "iterdetr_probe.json").write_text(json.dumps(rec))
+    rp = tmp_path / "probe_report.json"
+    monkeypatch.setattr(S2I, "PROBE_REPORT", rp)
+    with pytest.raises(SystemExit, match="no probe report"):
+        S2I.gate_probe_passed(tmp_path / "c1reach")
+    rp.write_text(json.dumps({"passes": False, "boxes_sha256": rec["boxes_sha256"]}))
+    with pytest.raises(SystemExit, match="does not pass"):
+        S2I.gate_probe_passed(tmp_path / "c1reach")
+    rp.write_text(json.dumps({"passes": True, "boxes_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="does not match"):
+        S2I.gate_probe_passed(tmp_path / "c1reach")
+    rp.write_text(json.dumps({"passes": True, "boxes_sha256": rec["boxes_sha256"]}))
+    assert S2I.gate_probe_passed(tmp_path / "c1reach")["boxes"] == boxes

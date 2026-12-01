@@ -531,8 +531,10 @@ tests/test_p8_c1reach_s2i.py.
 
 **14.1 What it is and how it is reported.**
 - D219 (2) accepts the README's MIT statement as the licence, and the lead decided on 2026-12-01 that S2-I goes to
-  design. That decision does not follow from S2-C's failure: 13.11's diagnosis pointed away from a domain gap, which
-  keeps the prior up for a detector trained on CrowdHuman.
+  design. That decision does not follow from S2-C's failure. The prior is 13.0's: to clear the bar, a new source must
+  reach about 49 percent (0.0042 / 0.0086 = 48.8 percent) of the headline misses the held teacher leaves, and about
+  80 percent under the 0.0069 gap. 13.11 only removes one reason to lower that prior (it found no sign of a domain
+  gap); it does not raise it. (Corrected 2026-12-01 after the design review, 14.8.)
 - S2-I is reported beside S2-C, never as its rescue. S2-C stays failed at its probe (13.11). Nothing here is applied
   to S2-C: its boxes are never rescored under 14.5's control, and S2-C has no reach on C1. No "best of the two" is
   chosen, and no union of S2-C with S2-I is computed.
@@ -571,8 +573,9 @@ The compiled MultiScaleDeformableAttention op cannot run on the Mac:
 - lib/ops/setup.py raises NotImplementedError("Cuda is not availabel") (sic) without CUDA;
 - its CPU source raises "Not implement on cpu";
 - lib/ops/functions/ms_deform_attn_func.py imports it at module level, and every deformable attention goes through
-  MSDeformAttnFunction.apply. That covers the encoder, the decoder cross-attention (MSDeformAttn) and RectifiedAttn
-  (detr/ra.py).
+  MSDeformAttnFunction.apply. That covers the encoder and the decoder cross-attention (MSDeformAttn). RectifiedAttn
+  (detr/ra.py) uses it too, but is never built here: rectified_attention is 0 (the smoke's record).
+  (Corrected 2026-12-01, 14.8.)
 
 The same functions file holds ms_deform_attn_core_pytorch, Deformable DETR's pure PyTorch version of the same
 sampling and weighting (F.grid_sample). Its authors mark it "for debug and test only", and lib/ops/test.py checks the
@@ -605,8 +608,9 @@ The end-to-end check is 14.5's part A. A shim error would show there as a fail, 
     testing.py ignores), is loaded with strict=True.
   - Anything else stops the run, for example another class in a stored optimizer or scheduler state. The probe's
     load is the first time this is known.
-- Pre-processing: the clone's val transform (lib/datasets/crowdhuman.py, loaded from lib/datasets/transforms.py by
-  file path). That is RandomResize([800], max_size=1333), which is deterministic, plus ToTensor and Normalize with the
+- Pre-processing: the clone's val transform, the one testing.py's datasets.coco.construct_dataset builds
+  (lib/datasets/coco.py make_coco_transforms('val'), the same as lib/datasets/crowdhuman.py's), rebuilt from
+  lib/datasets/transforms.py loaded by file path (corrected 2026-12-01, 14.8). That is RandomResize([800], max_size=1333), which is deterministic, plus ToTensor and Normalize with the
   ImageNet mean and standard deviation. Stage 1's 1280 x 720 frames go in at 750 x 1333.
 - Post-processing: the clone's PostProcess, a sigmoid score for every query, sorted, with no NMS (the method is end to
   end). Boxes are stored at score 0.3 or more, the lowest sensitivity. The 0.5 cut governs.
@@ -628,7 +632,8 @@ The end-to-end check is 14.5's part A. A shim error would show there as a fail, 
 - Part A, the only control gate: of r23's in-frame hits on the sample (one to one at 2.5 ft, as 13.9 counts them),
   the share whose r23 box has a court-kept S2-I box at score 0.5 with IoU 0.5 or more. Bar: at least 0.90. A
   window-cluster bootstrap interval is reported, not gated. This tests whether the pipeline sees the people r23 sees,
-  with correct coordinates, wherever the foot gate falls.
+  wherever the foot gate falls. At IoU 0.5 it tolerates a systematic foot offset of 1 to 2 ft, so it does not show
+  that the coordinates are right for the foot gate; 14.8's foot check covers that (corrected 2026-12-01).
 - Reported beside part A, none of them gates:
   - S2-I's one-to-one foot-gate reach of the same hits (13.9's measure), and whether it would pass 13.9's absolute
     0.90;
@@ -660,5 +665,72 @@ The end-to-end check is 14.5's part A. A shim error would show there as a fail, 
   most 15 lock minutes and the full run at most 60, with 0 units.
 
 **14.7 docs/DATA_SOURCES.md.** A row is added with this draft, marked README-only and not downloaded. It records the
-Apache 2.0 headers under lib/ops (SenseTime, from Deformable DETR), accepted under D219 (2) by the lead on
-2026-12-01, and CrowdHuman's non-commercial terms as in the CrowdDet row.
+Apache 2.0 headers (SenseTime, from Deformable DETR) under lib/ops and on most detr/*.py files, several of which also
+carry a Facebook copyright line from DETR, and the MIT header (Microsoft) on detr/swin_transformer.py, all accepted
+under D219 (2) by the lead on 2026-12-01; and CrowdHuman's non-commercial terms as in the CrowdDet row.
+
+**14.8 Amendment after the design review (2026-12-01; shaped by the design review; before any weights download and
+any S2-I number).** The design review (training-design-reviewer on f45a0a79 and 7ea91281) returned GO WITH CHANGES,
+and the lead accepted every finding. Where this differs from 14.1 to 14.7, it rules. Finding 9's wording corrections
+are made in place, each marked "corrected 2026-12-01".
+
+- **Finding 1, the build smoke without weights (done; record reports/research/p8_c1reach_s2i_smoke.json).**
+  - What ran: under the lock, the clone at 15b909e2, built with random weights through the runner's own path
+    (build_from_clone, which load_detector calls before the weights), with no weights file and no frame read. Forward
+    passes ran on a seeded random 3 x 750 x 1333 tensor.
+  - The S2-I venv sits beside S2-C's in the P8 data folder: Python 3.13.3, torch 2.15.0, torchvision 0.29.2, NumPy
+    2.5.5, SciPy 1.18.1, Pillow 13.0.0, and no timm. The clone stayed clean and torch_home/ stayed empty.
+  - Timing: median 1.12 s per pass in the recorded run (1.27 s in the first), so about 14.5 minutes for 775 frames.
+    The budget is 4.65 s per frame at the cap and 3.72 s for a GO. With random weights the aps stage keeps queries by
+    score, so a trained model's time may differ; the probe measures it.
+  - What it surfaced, now handled in code:
+    - (a) get_args_parser uses np (2 * np.pi), which arrives through `from common import *`. The compiled parser now
+      also gets `import numpy as np`, and the runner refuses if the parser's free names go beyond {argparse, np}.
+    - (b) util/misc.py's version test float(torchvision.__version__[:3]) < 0.5 is True on "0.29.2", and it then
+      imports torchvision.ops.misc._NewEmptyTensorOp, which no longer exists. A third narrow exception is registered:
+      a placeholder for that name which raises if called (misc uses it only for empty-batch interpolation). The
+      runner refuses if torchvision already has the name.
+    - (c) detr/backbone.py imports detr.swin_transformer, which imports DropPath, to_2tuple and trunc_normal_ from
+      timm. Swin is never built for R-50, so timm is not installed. A stub module stands in, its three names raise on
+      use, and the runner checks that timm is the stub. Provenance now includes detr.swin_transformer.
+    - (d) torchvision 0.29.2 still accepts pretrained=False ("equivalent to passing weights=None"), and the build
+      downloaded nothing.
+  - Recorded with it: config.score_thr 0.7, floor_thr 0.05, iou_thr 0.4 (finding 8; num_queries stays 1000);
+    rectified_attention 0; the shim check (b) equal; and (b') below with a max difference of 2.9e-7.
+- **Finding 2, a truth-aligned foot check against a false kill.**
+  - Part A at IoU 0.5 tolerates a systematic foot offset of 1 to 2 ft, which would read as a kill at the 2.5 ft
+    gate.
+  - The check, not selected on r23's gate: on each r23 in-frame hit that both S2-I (score 0.5) and the held teacher
+    (its 0.1471) find at box level, it compares each detector's foot distance to SportVU, taking each foot from that
+    detector's best-IoU court-kept box on r23's box (foot_pairs, foot_check). It runs over all 775 frames in the full
+    run, and on the sample in the probe, where it is reported only.
+  - Margins, set now: the check is flagged if S2-I's share within 2.5 ft is lower than the teacher's by more than
+    0.05, or its median distance is larger by more than 0.3 ft.
+  - If flagged, a kill or short of the bar reads "not measurable at the 2.5 ft gate; paused". The flag can block a
+    kill, never create a pass (final_action).
+- **Finding 3, a false pass from DETR duplicates (no NMS).**
+  - A sensitivity: S2-I's boxes at score 0.5 go through greedy NMS at IoU 0.7 (a box is dropped when it overlaps a
+    kept, higher-scoring box at IoU above 0.7) before the union, and 13.8's reading is recomputed.
+  - A pass, either "a training-arm design is justified" or "passes, not robust to the transfer residual", that is
+    not a pass under NMS reads "passes, not robust to duplicates: no arm".
+  - Reported: how many headline and apart increment reaches come from an S2-I union box that overlaps, at IoU 0.5 or
+    more, another union box assigned to a different player (dup_increments).
+- **Finding 4, the pickle's globals.** At the weights download, scan_globals lists the checkpoint's GLOBAL and
+  STACK_GLOBAL references with pickletools, which executes nothing. It covers zip checkpoints and legacy ones. The
+  download amendment registers that full list as SAFE_GLOBALS before the probe. check_source refuses unless the
+  file's list equals it. The load rule (14.4) is otherwise unchanged.
+- **Finding 5, timing.** The GO for the full run needs a projection of at most 48 minutes (0.8 of the cap), recorded
+  as go_eligible. The probe gate stays at 60. If the probe's 15-minute cap fires, the runner writes a timing-fail
+  record instead of nothing.
+- **Finding 6, the stop in code.** The probe refuses to run if a probe record exists: it runs once. detect refuses
+  unless reports/research/p8_c1reach_s2i_probe.json exists with passes true and the same boxes_sha256 as the stored
+  probe boxes.
+- **Finding 7, check (b').** naive_ms_deform_attn implements multi-scale deformable attention from the CUDA kernel's
+  formula, in float64 loops, sharing no code with the clone. Each location (x, y) maps to h = y * H - 0.5 and
+  w = x * W - 0.5, with zero padding per corner. A probe gate compares it with the shim's output on seeded tensors
+  with locations in [-0.2, 1.2], at 1e-5. A repository test checks the naive version against torch's own grid_sample,
+  and against a hand-computed corner case.
+- **Finding 8.** As above: config.score_thr, floor_thr and iou_thr are in every record's versions.
+- **Finding 9, wording.** The transform is the one datasets.coco.construct_dataset builds; RectifiedAttn is never
+  built; the DATA_SOURCES row notes the Apache 2.0 and DETR headers on detr/*.py; 14.1 takes its prior from 13.0;
+  and every S2-I record carries a "beside" field naming S2-C's failed probe record.
