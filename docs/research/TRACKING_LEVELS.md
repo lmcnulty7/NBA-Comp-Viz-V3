@@ -67,8 +67,9 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    (D211). The held teacher reaches 0.316 of the C1 misses (D216). CrowdDet (S2-C) failed its probe's positive
    control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Iter-Deformable-DETR
    (S2-I) reads kill: headline increment -0.0003 on cha against a ceiling of -0.0087 (D221). The CrowdHuman-detector
-   line is closed for these sources and the label audit is finished, so the Level 2 targets go back to Lucien
-   (D219 (3), option (e)). A detector recall arm stays paused under D183 until a
+   line is closed for these sources and the label audit is finished, Lucien chose option (f) (D222):
+   placement and near-camera bias are closed as measured limits; the team line, the detection line and ghosts stay
+   open. A detector recall arm stays paused under D183 until a
    new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
