@@ -56,6 +56,12 @@ PBP_FILES = ("collect/stints/playbyplay/2025-26.parquet", "collect/stints/starte
 PBP_ROOT_ENV = "V3_RESEARCH_PBP"
 DEFAULT_PBP_ROOT = Path.home() / "Developer" / "nba-v3-worktrees" / "_research-data" / PBP
 REQUIRED_KEYS[PBP] = ("files_sha256", "pins_sha256")
+# The Level 1 sealed key (PLAN.md D229, docs/research/P8_level1_seal.md section 7): its games, videos, arenas, tags,
+# pinned files and the signed manifest's sha256. Its files are hashed by score_once under level1_root().
+LEVEL1 = "broadcast_cv_2015_16_level1"
+REQUIRED_KEYS[LEVEL1] = ("files_sha256", "pins_sha256", "video_ids", "video_pins_sha256", "arena_homes",
+                         "arena_homes_sha256", "tags", "games_meta", "manifest_sha256", "key_sha256")
+LEVEL1_ROOT_ENV = "V3_P8_TEST_ROOT"
 BREF_CODE = re.compile(r"^(\d{4})(\d{2})(\d{2})0([A-Z]{3})$")
 # First and last game date (any season type) of each season, as basketball-reference dates them. 2015-16 and 2020-21
 # to 2024-25 equal the frozen schedule tables of DATA_ROOT (collect/bref_schedule/games), 2025-26 the table of
@@ -70,6 +76,7 @@ PBP_SEASON_DATES = {
     "2025-26": ("2025-10-21", "2026-06-13"),
 }
 _SCORING = None          # (experiment, source, verified data root or None) while score_once runs a scorer
+_SEALED = None           # the Level 1 key while score_once or resume_once runs a scorer of that source
 
 
 def list_hash(games) -> str:
@@ -99,7 +106,83 @@ def _load(path=None) -> dict:
         for key, seal in SEALED_MAPS.items():
             if key in src and (not src.get(seal) or map_hash(src[key]) != src[seal]):
                 raise SystemExit(f"{name}: {key} does not match {seal}; the test set was edited")
+        if name == LEVEL1 and level1_problem(src):
+            raise SystemExit(f"{name}: {level1_problem(src)}; the test set was edited")
     return data
+
+
+def level1_seal_hash(src: dict) -> str:
+    """The sha256 of the Level 1 key's tags, games_meta and manifest_sha256 (canonical JSON)."""
+    body = {k: src.get(k) for k in ("tags", "games_meta", "manifest_sha256")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+def level1_problem(src: dict):
+    """Why a Level 1 key is not whole, or None: its games, video ids and tags name the same games, games_meta is keyed
+    by the tags, every game sits in one of its arenas, and key_sha256 seals tags, games_meta and the manifest."""
+    games = sorted(src.get("games") or [])
+    tags = src.get("tags") or {}
+    if sorted(src.get("video_ids") or {}) != games or sorted(tags) != games:
+        return "games, video_ids and tags differ"
+    if sorted(src.get("games_meta") or {}) != sorted(tags.values()) or len(set(tags.values())) != len(games):
+        return "games_meta is not keyed by the tags"
+    homes = {h for hs in (src.get("arena_homes") or {}).values() for h in hs}
+    if any(_home_of(g) not in homes for g in games):
+        return "a game lies outside the key's arenas"
+    if level1_seal_hash(src) != src.get("key_sha256"):
+        return "tags, games_meta or manifest_sha256 do not match key_sha256"
+    return None
+
+
+def build_level1_key(games_meta: dict, arena_homes: dict, root, files: list, manifest_sha256: str) -> dict:
+    """The Level 1 key (seal v4 section 7) from games_meta {game id: {"tag", "video_id", "identity", ...}}, the arenas
+    {arena: [home codes]}, and the files under root (relative paths) whose sha256 are pinned. Hashes every file; writes
+    nothing. Used only at sealing (by the lead) and by tests on temporary files."""
+    root = Path(root)
+    games = sorted(games_meta)
+    meta = {}
+    for g in games:
+        m = dict(games_meta[g])
+        meta[m.pop("tag")] = {"sportvu": g, **m}
+    tags = {g: games_meta[g]["tag"] for g in games}
+    videos = {g: games_meta[g]["video_id"] for g in games}
+    pins = {}
+    for rel in sorted(files):
+        if not (root / rel).is_file():
+            raise SystemExit(f"{LEVEL1}: {rel} is not a file under the data root")
+        pins[rel] = sha256_file(root / rel)
+    src = {"games": games, "sha256": list_hash(games), "video_ids": videos, "video_pins_sha256": map_hash(videos),
+           "arena_homes": arena_homes, "arena_homes_sha256": map_hash(arena_homes), "tags": tags, "games_meta": meta,
+           "files_sha256": pins, "pins_sha256": map_hash(pins), "manifest_sha256": manifest_sha256}
+    src["key_sha256"] = level1_seal_hash(src)
+    bad = level1_problem(src)
+    if bad:
+        raise SystemExit(f"{LEVEL1}: {bad}")
+    return src
+
+
+def add_level1_key(src: dict, testset_path, seal: bool = False) -> None:
+    """Write the key into a test-set file as the LEVEL1 source; refused when the source is already there (a key is
+    written once) or when the original broadcast key would change. The committed test set is written only with
+    seal=True, Lucien's step at sealing; every other call writes a temporary test set."""
+    p = Path(testset_path)
+    if p.resolve() == TESTSET_FILE.resolve() and not seal:
+        raise SystemExit(f"{LEVEL1}: the committed test set is written only at sealing (seal=True)")
+    data = json.loads(p.read_text())
+    if LEVEL1 in data["sources"]:
+        raise SystemExit(f"{LEVEL1} is already in {p.name}; a sealed key is written once")
+    before = json.dumps(data["sources"].get(BROADCAST_CV), sort_keys=True)
+    data["sources"][LEVEL1] = src
+    if json.dumps(data["sources"].get(BROADCAST_CV), sort_keys=True) != before:
+        raise SystemExit("the original broadcast key would change")
+    part = p.with_name(p.name + ".part")
+    part.write_text(json.dumps(data, indent=2) + "\n")
+    try:
+        _load(part)
+    except SystemExit:
+        part.unlink()
+        raise
+    os.replace(part, p)
 
 
 def _test_games(source: str, path=None) -> list:
@@ -180,7 +263,7 @@ def file_pins(source: str = PBP, path=None) -> dict:
 
 def _checked_root(source: str, root=None, path=None) -> Path:
     """The data root of a file-pinned source after every pinned file under it matched its sha256, else SystemExit."""
-    base = Path(root or os.environ.get(PBP_ROOT_ENV) or DEFAULT_PBP_ROOT)
+    base = Path(root or (level1_root() if source == LEVEL1 else os.environ.get(PBP_ROOT_ENV) or DEFAULT_PBP_ROOT))
     for rel, sha in file_pins(source, path).items():
         if not (base / rel).exists() or sha256_file(base / rel) != sha:
             raise SystemExit(f"{source}: {rel} under {base} is missing or differs from its pinned sha256")
@@ -229,11 +312,101 @@ def refuse_cv_test(items, who: str, path=None, homes=()) -> int:
     codes plays in a test arena -> the number of items checked. Every P8 tool runs it on each id, tag and path it
     downloads, syncs, builds, labels, fits, tunes or scores on, outside score_once."""
     items = [str(i) for i in items]
-    bad = cv_test_hits(items, path, homes)
+    bad = [b for b in cv_test_hits(items, path, homes) if not _sealed_allows(b)]
     if bad:
         raise SystemExit(f"{who}: {len(bad)} broadcast CV test item(s) reached development code (a test game, a test "
                          f"video or a game in a test arena), for example {bad[0]}")
     return len(items)
+
+
+def level1_root() -> Path:
+    """The sealed test root of the Level 1 key (the folder the CV test videos sit under). Called only in the main of
+    tools.p8_level1_orch, which passes it to score_once or resume_once as the key's data root, and in the main of
+    tools.p8_level1_manifest at sealing (tests/test_p8_level1_orch.py checks)."""
+    return Path(os.environ.get(LEVEL1_ROOT_ENV) or Path.home() / "Developer" / "nba-v3-worktrees" / "_p8-cvtest")
+
+
+def sealed_active():
+    """The Level 1 key while its scorer runs inside score_once or resume_once, else None."""
+    return _SEALED if (_SCORING is not None and _SCORING[1] == LEVEL1) else None
+
+
+def _sealed_allows(item: str) -> bool:
+    """Inside the Level 1 scorer only: an item that names one of the key's own games, videos or tags passes the CV
+    guard. Anything else (another game in a test arena, a home code, any other test item) is still refused."""
+    key = sealed_active()
+    if not key:
+        return False
+    tokens = [str(t).lower() for t in list(key["games"]) + list(key["video_ids"].values()) + list(key["tags"].values())]
+    return any(t and t in str(item).lower() for t in tokens)
+
+
+def sealed_games() -> dict:
+    """tag -> {sportvu, video_id, home, ...} of the Level 1 key, only while its scorer runs; {} otherwise."""
+    key = sealed_active()
+    return {t: dict(m) for t, m in key["games_meta"].items()} if key else {}
+
+
+# ── the checkpoint chain (resume_once) ──────────────────────────────────────────────────────────────────────────────
+def chain_hash(prev: str, body: dict) -> str:
+    return hashlib.sha256((prev + "\n" + json.dumps(body, sort_keys=True)).encode()).hexdigest()
+
+
+def read_chain(path) -> list:
+    """The checkpoint chain written by tools.p8_level1_orch: one JSON line per record, {"prev", "body", "hash"}, the
+    first prev "genesis:<manifest sha256>". SystemExit on any break in the chain."""
+    p = Path(path)
+    recs = [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
+    prev = None
+    for i, r in enumerate(recs):
+        if i == 0:
+            if not str(r.get("prev", "")).startswith("genesis:"):
+                raise SystemExit("the checkpoint chain has no genesis record")
+        elif r.get("prev") != prev:
+            raise SystemExit(f"the checkpoint chain is broken at record {i}")
+        if chain_hash(r["prev"], r["body"]) != r.get("hash"):
+            raise SystemExit(f"the checkpoint chain record {i} does not match its hash")
+        prev = r["hash"]
+    return recs
+
+
+def resume_once(experiment: str, source: str, scorer, chain_path, testset_path=None, ledger_path=None,
+                data_root=None) -> dict:
+    """PLAN.md D229 (E (i)): continue a "started" Level 1 entry after a procedure failure. Refused unless the ledger
+    holds exactly that started entry, the source's pinned files still hash as pinned, the checkpoint chain is whole,
+    its genesis names the key's manifest_sha256, and no record says output was released. The entry counts the resume
+    and is completed as score_once completes it."""
+    if source != LEVEL1:
+        raise SystemExit(f"resume_once is for {LEVEL1} only")
+    p = Path(ledger_path or LEDGER_FILE)
+    entries = _ledger(ledger_path)
+    mine = [e for e in entries if e["experiment"] == experiment and e["source"] == source]
+    if len(mine) != 1 or mine[0].get("status") != "started":
+        raise SystemExit(f"{experiment} has no single started entry on {source}; nothing to resume")
+    data = _load(testset_path)
+    key = data["sources"][source]
+    if mine[0].get("sha256") != key["sha256"]:
+        raise SystemExit(f"{experiment}: the started entry was not made with this key")
+    root = _checked_root(source, data_root, testset_path) if key.get("files_sha256") else None
+    recs = read_chain(chain_path)
+    if not recs or recs[0]["prev"] != f"genesis:{key['manifest_sha256']}":
+        raise SystemExit(f"{experiment}: the checkpoint chain does not start from the sealed manifest")
+    if any(r["body"].get("kind") == "released" for r in recs):
+        raise SystemExit(f"{experiment}: output was already released; it cannot be resumed")
+    entry = mine[0]
+    entry["resumed"] = int(entry.get("resumed", 0)) + 1
+    entry["resumed_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    _write_atomic(p, entries)
+    global _SCORING, _SEALED
+    _SCORING, _SEALED = (experiment, source, root), key
+    try:
+        summary = scorer(list(key["games"]))
+    finally:
+        _SCORING, _SEALED = None, None
+    entry.update(status="scored", scored_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                 summary=summary)
+    _write_atomic(p, entries)
+    return summary
 
 
 def cv_test_videos(path=None) -> dict:
@@ -271,12 +444,12 @@ def score_once(experiment: str, source: str, scorer, testset_path=None, ledger_p
     entries.append(entry)
     p.parent.mkdir(parents=True, exist_ok=True)
     _write_atomic(p, entries)
-    global _SCORING
-    _SCORING = (experiment, source, root)
+    global _SCORING, _SEALED
+    _SCORING, _SEALED = (experiment, source, root), (data["sources"][source] if source == LEVEL1 else None)
     try:
         summary = scorer(games)
     finally:
-        _SCORING = None
+        _SCORING, _SEALED = None, None
     entry.update(status="scored", scored_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                  summary=summary)
     _write_atomic(p, entries)

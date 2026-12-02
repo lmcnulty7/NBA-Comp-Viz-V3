@@ -1,0 +1,218 @@
+"""tools/p8_level1_manifest.py: the Level 1 manifest of seal v4 section 7 (PLAN.md D229), what Lucien signs, hashed into
+the sealed key (manifest_sha256), and the seal check the orchestrator runs against it before stage T.
+
+    <frozen CV python> -m tools.p8_level1_manifest build --set SET.json --out FILE [--with-data]
+
+build is the lead's step at sealing (not run on this branch). Without --with-data nothing under the sealed data root
+or DATA_ROOT is read; with it, the videos, moments and play-by-play named in SET.json are hashed (sealing only).
+
+Sections: set (games, arenas, identity record hashes), data (video and moments sha256 and format, play-by-play
+sha256), code (the blob of every git-tracked .py outside tests/, the commit it was built at), models (r23 court and
+detector, the V3 court, gate v2's head, models/thresholds.json), constants (D178's BARS, the 12 layouts and the
+selection rule, the decision code's constants, multipool v1's seeds and pools, the stage caps, the device flags, the
+scorer pin), libraries (Python, torch, ultralytics, OpenCV, numpy, scipy, easyocr and its weights, ffmpeg), machine
+(architecture, macOS version), the test and the one-time rule (by reference), and the ledger name.
+compare(sealed, current) lists every difference in the sections the seal check recomputes (COMPARED). No path in the
+manifest is absolute (export.schemas.find_private is run on it in the tests).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+from tools.p8_common import REPO, main_checkout
+
+P8_NO_GAMES = True
+WHO = "tools.p8_level1_manifest"
+LEDGER_REL = "reports/research/scoring_ledger.json"      # score_once's ledger: changed by the run itself
+COMPARED = ("code", "models", "constants", "libraries", "machine", "pbp_sha256")
+IDENTITY_RECORDS = ("reports/research/p8_level1_identity.json", "reports/research/p8_level1_identity_candidates.json")
+REPO_MODELS = ("models/player_detector.pt", "models/court_grid_snapped.pt", "models/thresholds.json")
+MAIN_MODELS = ("models/court_grid_r23.pt", "models/trained_head_v2.joblib")
+LIBRARIES = ("torch", "ultralytics", "opencv-python", "numpy", "scipy", "easyocr")
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout
+
+
+def tree_problems(ignore=(LEDGER_REL,)) -> list:
+    """Every uncommitted change or untracked file in the repository except the ledger score_once writes (section 7:
+    a full-repository clean-tree check at sealing and at each stage)."""
+    lines = [ln for ln in git("status", "--porcelain", "--untracked-files=all").splitlines() if ln.strip()]
+    return [ln for ln in lines if ln[3:].strip() not in ignore]
+
+
+def code_section() -> dict:
+    """The git blob of every tracked .py outside tests/ (with a clean tree, the code that runs)."""
+    rows = [ln.split(None, 3) for ln in git("ls-files", "-s", "--", "*.py").splitlines()]
+    blobs = {r[3]: r[1] for r in rows if not r[3].startswith("tests/")}
+    return {"py_blobs_sha256": hashlib.sha256(json.dumps(blobs, sort_keys=True).encode()).hexdigest(),
+            "files": len(blobs), "orchestrator_blob": blobs.get("tools/p8_level1_orch.py"),
+            "decision_blob": blobs.get("tools/p8_level1_decide.py"), "layouts_blob": blobs.get("tools/p8_level1_layouts.py")}
+
+
+def models_section() -> dict:
+    out = {}
+    main = main_checkout()
+    for rel in REPO_MODELS:
+        p = REPO / rel
+        out[rel] = sha256_file(p) if p.exists() else None
+    for rel in MAIN_MODELS:
+        p = (REPO / rel) if (REPO / rel).exists() else (main / rel if main else None)
+        out[f"main checkout {rel}"] = sha256_file(p) if p and p.exists() else None
+    return out
+
+
+def constants_section() -> dict:
+    from tools import p8_level1_decide as D
+    from tools import p8_level1_layouts as L
+    from tools import p8_level1_orch as O
+    from tools.p8_truth_accept import BARS
+    multipool = {}
+    try:
+        from tools import p8_multistart as M
+        multipool = {"SEED_SETS": {k: list(v) for k, v in M.SEED_SETS.items()}, "CHUNKS": M.CHUNKS, "CHUNK": M.CHUNK,
+                     "STAB_FT": M.STAB_FT, "CONV": [M.CONV_FT, M.CONV_COST], "TIE_REL": M.TIE_REL,
+                     "REPRO_FT": M.REPRO_FT}
+    except ImportError as e:                       # its frozen imports need the CV python
+        multipool = {"unavailable": str(e)}
+    return {"bars": BARS, "layouts": list(L.LAYOUTS12), "layout_rule": L.RULE,
+            "layout_constants": {"MIN_LAYOUT_SHARE": L.MIN_LAYOUT_SHARE, "CONSISTENCY_TOP": L.CONSISTENCY_TOP},
+            "decision": {"POOL_BOOT_N": D.POOL_BOOT_N, "POOL_SEED": D.POOL_SEED, "THRESHOLDS": D.THRESHOLDS,
+                         "PRINTED_L2": list(D.PRINTED_L2)},
+            "multipool_v1": multipool,
+            "stages": {"T_CAP_S": O.T_CAP_S, "BUILD_CAP_S": O.BUILD_CAP_S, "LABEL_FAIL_MAX": O.LABEL_FAIL_MAX,
+                       "RETRIES": O.RETRIES, "STEPS_T": list(O.STEPS_T), "STEPS_B": list(O.STEPS_B)},
+            "device": {"set": O.ENV_SET, "unset": list(O.ENV_UNSET)},
+            "scorer_pin_sha256": scorer_pin_sha256()}
+
+
+def scorer_pin_sha256():
+    """sha256 of tools.p8_pin.current() (the scorer pin, section 7), or None where the scorer cannot be imported."""
+    try:
+        from tools import p8_pin
+        return hashlib.sha256(json.dumps(p8_pin.current(), sort_keys=True, default=str).encode()).hexdigest()
+    except ImportError:
+        return None
+
+
+def libraries_section() -> dict:
+    from importlib import metadata
+    out = {"python": platform.python_version()}
+    for name in LIBRARIES:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            out[name] = None
+    try:
+        first = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=30).stdout.splitlines()
+        out["ffmpeg"] = first[0] if first else None
+    except (OSError, subprocess.TimeoutExpired):
+        out["ffmpeg"] = None
+    weights = Path.home() / ".EasyOCR" / "model"
+    out["easyocr_weights"] = {p.name: sha256_file(p) for p in sorted(weights.glob("*.pth"))} if weights.exists() else {}
+    return out
+
+
+def machine_section() -> dict:
+    return {"machine": platform.machine(), "system": platform.system(), "macos": platform.mac_ver()[0] or None}
+
+
+def pbp_section(sportvu_games: list, data_root=None) -> dict:
+    """The play-by-play files the scorer reads (tools.p8_scorecard.pbp_events: DATA_ROOT/sportvu_contract)."""
+    root = Path(data_root or os.environ["DATA_ROOT"]) / "sportvu_contract"
+    return {g: (sha256_file(root / f"{g}_pbp.parquet") if (root / f"{g}_pbp.parquet").exists() else None)
+            for g in sorted(sportvu_games)}
+
+
+def current(key: dict, data_root=None) -> dict:
+    """The sections the seal check recomputes at run time, for the key's games."""
+    return {"code": code_section(), "models": models_section(), "constants": constants_section(),
+            "libraries": libraries_section(), "machine": machine_section(),
+            "pbp_sha256": pbp_section(list(key["games"]), data_root)}
+
+
+def compare(sealed: dict, now: dict) -> list:
+    """Every difference between the sealed manifest and now in COMPARED, as "section.key" names."""
+    out = []
+    for sec in COMPARED:
+        a, b = sealed.get(sec), now.get(sec)
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            if a != b:
+                out.append(sec)
+            continue
+        out += [f"{sec}.{k}" for k in sorted(set(a) | set(b)) if json.dumps(a.get(k), sort_keys=True, default=str)
+                != json.dumps(b.get(k), sort_keys=True, default=str)]
+    return out
+
+
+def data_section(the_set: dict, sealed_root: Path) -> dict:
+    """Sealing only: the sha256 and probed format of each video and the sha256 of each moments file under the sealed
+    data root (the paths the key's files_sha256 pins)."""
+    out = {}
+    for g in sorted(the_set["games"]):
+        v, m = sealed_root / "video" / f"{g}.mp4", sealed_root / "sportvu" / f"{g}_moments.json"
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "stream=codec_name,width,height,avg_frame_rate", "-of", "json", str(v)],
+                               capture_output=True, text=True, timeout=120)
+        out[g] = {"video": f"video/{g}.mp4", "video_sha256": sha256_file(v),
+                  "format": json.loads(probe.stdout or "{}").get("streams"),
+                  "moments": f"sportvu/{g}_moments.json", "moments_sha256": sha256_file(m)}
+    return out
+
+
+def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = False, data_root=None) -> dict:
+    """the_set: {"games": [...], "arena_homes": {...}, "archive_git_blob_sha1": {...}} (the lead's input at sealing).
+    -> the manifest. Refused on a dirty tree."""
+    bad = tree_problems()
+    if bad:
+        raise SystemExit(f"{WHO}: the tree is not clean ({bad[:3]})")
+    man = {"version": 1, "design": "docs/research/P8_level1_seal.md v4 section 7; PLAN.md D229",
+           "ledger_name": "level1_s1", "built_at_commit": git("rev-parse", "HEAD").strip(),
+           "set": {"games": sorted(the_set["games"]), "arena_homes": the_set["arena_homes"],
+                   "archive_git_blob_sha1": the_set.get("archive_git_blob_sha1"),
+                   "identity_records_sha256": {r: sha256_file(REPO / r) for r in IDENTITY_RECORDS
+                                               if (REPO / r).exists()}},
+           "test": "seal v4 section 4 (outcome cells and the futility gate) and section 5's power statement",
+           "one_time_rule": "seal v4 section 6 with E (i), resume_once (D229)",
+           "level2": "G (i): the missed rate and matched share printed beside each arena, every other Level 2 row "
+                     "held back in a file whose sha256 is in the ledger entry (D229)",
+           "code": code_section(), "models": models_section(), "constants": constants_section(),
+           "libraries": libraries_section(), "machine": machine_section(),
+           "data": data_section(the_set, sealed_root) if with_data else None,
+           "pbp_sha256": pbp_section(the_set["games"], data_root) if with_data else None}
+    return man
+
+
+def main(argv=None) -> int:
+    from tools.research_testset import level1_root
+    ap = argparse.ArgumentParser(prog=f"python -m {WHO}")
+    ap.add_argument("command", choices=("build",))
+    ap.add_argument("--set", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--with-data", action="store_true")
+    a = ap.parse_args(argv)
+    man = build(json.loads(Path(a.set).read_text()), level1_root(), a.with_data)
+    Path(a.out).write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
+    print(json.dumps({"out": Path(a.out).name, "sha256": sha256_file(Path(a.out))}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
