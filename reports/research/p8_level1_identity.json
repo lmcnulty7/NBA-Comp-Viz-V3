@@ -1,0 +1,21 @@
+{
+ "what": "P8 Level 1 identity pass (docs/research/P8_level1_identity.md); identity only, no position, truth or score",
+ "date": "2026-12-01",
+ "list_sha256": "0235fb9d086cc552072b0d130c1cb7396f5506f37ee3e0893093320ff570ded3",
+ "videos_checked": 25,
+ "decisions": {
+  "confirmed_admissible": 1,
+  "rejected": 24
+ },
+ "admitted": [
+  [
+   "11.22.2015.TOR.at.LAC",
+   "5m_ztq_lhHI"
+  ]
+ ],
+ "cap_per_arena": 3,
+ "seconds": 391.2,
+ "runs": 2,
+ "resumed": 24,
+ "checked_this_run": 1
+}
