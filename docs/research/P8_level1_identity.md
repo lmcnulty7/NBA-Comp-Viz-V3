@@ -1,70 +1,93 @@
-# P8 Level 1: the identity-only pass on D85-class candidates (design, 2026-12-01; to be read by the lead before it runs)
+# P8 Level 1: the identity-only pass on D85-class candidates (design v2, 2026-12-01; nothing has run)
 
 Under D227 (3): before sealing, an identity-only check may run on the other D85-class candidate videos in the test
-arenas, to enlarge S1 by a rule written before any check. This page is that rule. Nothing has run.
+arenas, to enlarge S1 by a rule written before any check. Version 2 follows the follow-up review. The code is
+tools/p8_level1_identity.py (a72331a6), with tests in tests/test_p8_level1_identity.py. Nothing runs until the lead
+gives the GO.
 
-## 1. Candidates
+## 1. Candidates and the committed list
 
-- **Games:** the 78 D85-class test games of P8_step0.md's Track A (home MIA, TOR, LAC or LAL, in the SportVU window),
-  of which 62 have a metadata hit. S1's 4 games are not candidates: their identity is checked in stage T.
-- **Videos:** every distinct video those metadata hits list, read from the Track A search parts already in the P8
-  workspace (metadata only), with these left out before any download:
-  - S1's 4 videos;
-  - any video registered to a development or spent game (tools.p8_common.guard, sportvu/splits.json);
-  - condensed games;
-  - anything not offered at 720p avc1 by its format listing.
-- **Counted and recorded first:** the candidate count, before any section is downloaded.
+- **Games:** the 78 D85-class test games of Track A (P8_step0.md: home MIA, TOR, LAC or LAL, in the SportVU window),
+  of which 62 have a listing.
+  - S1's own games are not candidates; their identity is checked in stage T.
+  - S1's games are recognised through tools.research_testset's own refuse_test and refuse_cv_test, never named in
+    tracked code.
+- **Videos:** every distinct full-length video those listings name, read from the Track A search parts already in the
+  P8 workspace. Left out before anything is requested:
+  - S1's videos;
+  - development, spent and hou_cle_2016 ids;
+  - condensed listings.
 
-## 2. What is read, and what is not
+  The count (count command, metadata on disk only) is 48 videos: MIA 14, TOR 13, Staples 28, where one video can be
+  listed under more than one arena.
+- **The listing key:** a fixed (part, source, candidate) index, being the search part's position in sorted file order,
+  the source's order in the part, and the candidate's index in it. A video's key is its first listing. "Earlier-listed"
+  means the smaller key.
+- **Full broadcast:** at least 2,400 s (sportvu.manifest.MIN_BROADCAST_S, frozen), at least 720p, avc1.
+- **The committed list:**
+  - list --go makes one format probe per video (yt-dlp -j, no download) and writes
+    reports/research/p8_level1_identity_candidates.json. That file holds, per video, the id, source, key, the games
+    it is listed under, its teams, every meeting of its two teams (section 3), the probed duration, height and codec,
+    and the format verdict, with a SHA-256 over the rows.
+  - The list is committed before any section is downloaded.
+  - run refuses unless that file matches its hash and is committed unchanged in git, and it checks only videos on it
+    with format "ok".
 
-**Read, per video:**
-- the format listing;
+## 2. What is read, and where it is kept
+
+**Read, per listed video:**
 - three 8-second sections at 25, 50 and 75 percent, with one retry 90 s later per moment;
 - frames at 1 per second, with easyocr on the bottom quarter and top sixth;
-- the 2015-16 play-by-play of the candidate games between the video's two teams in the window.
+- the 2015-16 play-by-play of every meeting of its two teams.
 
-That is tools/p8_identity.py's D130, D135 and D138 rule, unchanged.
+This is tools/p8_identity's D130, D135 and D138 parsing, matching, OCR worker and verdict, unchanged.
 
 **Not read:**
 - no pipeline model (no detector, court model, frame gate or tracker);
 - no SportVU positions;
-- no scorer, no truth and no result of any kind.
+- no truth, no scorer and no result.
 
-Sections and OCR tokens stay in a new folder under the P8 workspace, never in the repository.
+**No CV door is called,** and p8_identity's guarded check() and batch() are not used or changed (a test checks the
+source).
 
-**The guard:**
-- p8_identity's check refuses D85 games through guard by design.
-- So the pass needs a narrow entry point, a new tools/ function: the same matching code, with guard replaced by a check
-  that refuses spent held-out ids (splits.json) and development ids, and admits only D85-arena games.
-- It is written with tests before the run. The existing guard stays in force everywhere else.
+**Storage:**
+- Sections and tokens go under their own root, $V3_P8_L1ID_ROOT. The default is _p8-l1identity in the worktrees
+  folder: a sibling of the sealed test root, outside DATA_ROOT, the repository and the P8 workspace.
+- out_root refuses any root that contains the workspace or lies inside it.
+- p8_identity's own work_dir (inside the workspace) is never used.
+- Nothing there is deleted.
 
-## 3. Inclusion rule (fixed now)
+## 3. Uniqueness and inclusion (fixed now)
 
-A candidate video's game joins S1 only if all of these hold:
-1. **Identity confirmed** by the D138 rule: exactly one candidate game matches at all 3 moments, with ambiguous or
-   rejected videos out.
-2. **A D85 arena:** the home team is MIA, TOR, LAC or LAL (Staples Center).
-3. **SportVU:** the game is in the window and its archive is in the contract manifest and not broken.
-4. **The video** is a full broadcast at 720p avc1.
-5. **Order and cap:**
-   - Admitted games are taken in date order, until an arena holds 3 games in all, counting S1's.
-   - So MIA can gain 1, and TOR and Staples 2 each: at most 5 new games.
-   - The cap keeps the build budget bounded (about 5 to 6 lock hours a game in stage T and the build) and spreads games
-     over arenas.
-   - If two confirmed videos are the same game, the earlier-listed video is used.
-6. **No other filter:**
-   - no broadcaster, layout or picture-quality preference is applied, since that would be a choice made after seeing
-     the video;
-   - a game that passes identity but later fails stage T is simply "not measured" under the seal's rules.
+**Uniqueness (D138):** each video is checked against every meeting of its two teams in the window. That includes
+training, D85 and S1 games alike; spent games and broken archives are left out.
+
+A video's game joins S1 only if all of these hold:
+1. **Confirmed:** exactly one meeting matches at all 3 moments. Ambiguous and rejected videos are out.
+2. **Admissible:** the unique match is a D85-arena game that is not S1's. A video confirming as an S1 game is
+   recorded as "confirmed_s1_not_admitted", and one confirming as another game as "confirmed_other_not_admitted".
+3. **SportVU:** the game's archive is in the contract manifest and not broken (a meeting already requires this).
+4. **Order and cap:**
+   - admissible games are taken in game-date order until an arena holds 3 games, counting S1's: MIA can gain 1, TOR 2
+     and Staples 2, so at most 5;
+   - the same game twice keeps the video with the smaller listing key.
+5. **No other filter:** no broadcaster, layout or quality preference is applied.
+
+A game admitted here but failing stage T later is "not measured" under the seal's rules.
 
 ## 4. Records and cost
 
-- **Record:** one file in the P8 workspace per video (the verdict, the moments' match counts and the tokens' hash). The
-  repository record is reports/research/p8_level1_identity.json, with counts and the admitted games. It holds no score
-  and no video frame.
-- **Cost:** about 2 to 4 minutes a video, by Track A's identity runs, under the lock as "p8 level1 identity". The
-  candidate count fixes the estimate before the run starts, with a stop at 1.5 times the estimate. 0 units.
-- **Disclosure:**
-  - every candidate video read here is read past metadata, and the seal's section 8 lists them;
-  - the admitted games go into the manifest Lucien signs;
-  - rejected videos are never used for anything.
+- **Records:**
+  - per video, an identity.json in its folder under the root (moments, matches, verdict, decision);
+  - in the repository, the candidate list (section 1) and reports/research/p8_level1_identity.json (the list's hash,
+    counts by decision, and the admitted games and videos).
+  Neither holds a score or a frame.
+- **Cost:**
+  - list: 48 metadata probes, seconds each;
+  - run: about 2 to 4 minutes a video (Track A's identity runs), so 96 to 192 lock minutes for 48, under the lock as
+    "p8 level1 identity", stopping at 1.5 times the upper figure. 0 units.
+- **Each admitted game later costs** truth 2.9 to 5.2 lock hours plus the r23 build and scores 2.0 to 3.3 lock hours
+  (P8_truth_arenas.md section 6 table, the new-arena games). This replaces v1's "5 to 6 hours".
+- **Disclosure:** every video read past metadata here is listed in the seal's section 8. The admitted games go into
+  the manifest Lucien signs, and only into the new sealed key: a test pins the original broadcast_cv_2015_16 key to 4
+  games.
