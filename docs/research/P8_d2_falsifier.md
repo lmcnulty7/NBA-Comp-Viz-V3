@@ -173,3 +173,39 @@ Its job is to state the answer under a fixed, checked computation, not to discov
 
 **8.6 Cost and record.** Stored files only, on the system python with no lock, in seconds. Tool
 tools/p8_d2s.py, tests tests/test_p8_d2s.py, record reports/research/p8_d2s.json.
+
+**8.7 Result (2026-12-01; tool at d9416776; record reports/research/p8_d2s.json).**
+- The run: stored files only, on the system python with no lock, in about 1 s.
+  - The pilot windows reproduce D209's pilot record: 31 windows, 14 on cha and 17 on bkn, all with sampled C1 misses.
+  - 233 sampled frames and 309 sampled C1 misses.
+  - Every frame had an accepted sidecar H.
+  - None of posefoot's 5 undetermined windows is in the pilot set.
+  - Only cha and bkn were read.
+- **The rule (8.4), on the masked union's points:**
+  - U on cha is -0.0091 against -0.010. U pooled is -0.0113 against -0.020.
+  - The gate fails, so the reading is **"the presence route alone, at inference, does not clear D183's gate"**. D2 is
+    answered from stored files: no build is run, E1b stays stopped under D183, and the detection line has no lever
+    left from this teacher.
+  - This is not a ceiling on a student.
+
+| U at full transfer | gsw_cha_2016 | gsw_bkn_2015 | pooled |
+|---|---|---|---|
+| union, referee-masked (the rule) | -0.0091 [-0.0144, -0.0039] | -0.0125 [-0.0196, -0.0082] | -0.0113 [-0.0156, -0.0080] |
+| union, unmasked | -0.0091 | -0.0153 | -0.0132 |
+| teacher alone (court-filtered, masked) | -0.0149 | -0.0277 | -0.0234 |
+| union beyond r23's floor | -0.0076 | -0.0125 | -0.0108 |
+| r23_post alone / floor | 0.0 / -0.0017 | 0.0 / -0.0009 | 0.0 / -0.0012 |
+| in-frame players (D202, pilot windows) | 5,287 | 10,369 | 15,656 |
+
+- The unmasked union reproduces the reviewer's preview: -0.0091, -0.0153 and -0.0132.
+- cha's interval reaches -0.0144, past -0.010. The rule reads the points, as registered. Section 5's licence would also
+  have needed each game's interval upper end below -0.005, and cha's is -0.0039. Either way there is no pilot.
+- The merge keeps 0.54 of the teacher's sampled reaches (50 of 92).
+- By subclass (scaled over the pilot windows): union against teacher alone is:
+  - C1a_other: 109.6 against 195.3 of 399.3;
+  - C1c: 63.2 against 166.8 of 509.2;
+  - C1a_own: 4.6 against 4.6 of 27.3;
+  - C1b: 0 of 28.1.
+- Post hoc, not ruled: the teacher alone would reach about twice what the union keeps. Most of the loss is where r23
+  already holds a box at IoU 0.5 on the same spot, the occluder's box in C1a_other. That is what a priority merge
+  costs, and why an inference union cannot carry the teacher's reach.
