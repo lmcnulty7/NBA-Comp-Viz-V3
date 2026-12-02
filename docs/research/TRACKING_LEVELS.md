@@ -223,6 +223,11 @@ method) if a new full-game collection appears.
   (D228). A cap written as 1.5 times a projection needs a measured projection, or the code needs resume from the start.
 - Messages to a busy teammate can cross its actions. Two lead instructions arrived after the step they meant to change
   (D228); say which head or state an instruction applies to, and expect the teammate to report which one it acted on.
+- Test the real bookkeeping, not only a fake pipeline. Four review rounds on the Level 1 orchestrator (2026-12-01) kept
+  finding mechanics bugs that its fake pipeline hid; the worst (a done-marker glob that flagged every real run corrupt)
+  was visible only through the real file names. Recovery paths added to fix one finding (a redo) caused the next ones;
+  removing the path was safer than patching it. For one-time code, prefer fewer recovery paths, each exercised on
+  the real code in a rehearsal tied to the exact commit.
 - Chain the steps, do not wait for a wake-up. A teammate waiting on a completion notice left the Mac idle 20 minutes
   twice in a day; one background script for the whole sequence, plus a lead-side watcher on the lock, removed it.
 
