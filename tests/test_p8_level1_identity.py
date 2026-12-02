@@ -178,3 +178,34 @@ def test_guard_fix_refuses_development_reuploads(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         L.refuse(["reuplVid01x"])                                       # a Track A confirmed upload
     L.refuse(["rejVid00001"])                                           # a rejected one is not a development upload
+
+
+def test_rejection_reasons_only_describe():
+    def rec(*games, frames=8):
+        return {"moments": [{"games": list(g), "frames": frames} for g in games]}
+    assert L.rejection_reason(rec([], [], [], frames=0)) == "no_frames_read"
+    assert L.rejection_reason(rec([], [], [])) == "frames_but_no_meeting_hit"
+    assert L.rejection_reason(rec(["A"], [], ["A"])) == "one_meeting_hit_at_only_1_or_2_moments"
+    assert L.rejection_reason(rec(["A"], ["B"], [])) == "different_meetings_at_different_moments"
+
+
+def test_compile_record_excludes_the_reupload_and_needs_every_file(tmp_path):
+    rows, files = [], {}
+    for i, (vid, dec, game) in enumerate((("goodVid0001", "confirmed_admissible", "01.01.2016.CHA.at.TOR"),
+                                          ("rejVid00001", "rejected", None))):
+        row = {"video": vid, "source": "youtube", "key": [i, 0, 0], "listed_under": ["01.01.2016.CHA.at.TOR"]}
+        rec = {"video": vid, "key": [i, 0, 0], "listed_under": row["listed_under"], "rule": L.RULE,
+               "moments": [{"games": [], "frames": 8}] * 3, "status": "confirmed" if game else "rejected",
+               "game": game, "decision": dec}
+        d = tmp_path / f"youtube_{vid}"
+        d.mkdir()
+        (d / "identity.json").write_text(json.dumps(rec))
+        rows.append(row)
+    rows.append({"video": "5ehjglPdY2g", "source": "youtube", "key": [9, 0, 0], "listed_under": ["x.at.LAL"]})
+    out = L.compile_record(rows, tmp_path)
+    assert out["per_video"]["5ehjglPdY2g"] == L.GUARD_FIX_NOTE
+    assert out["admitted"] == [("01.01.2016.CHA.at.TOR", "goodVid0001")]
+    assert out["rejection_reasons_read_only"] == {"frames_but_no_meeting_hit": 1}
+    rows.append({"video": "missing0001", "source": "youtube", "key": [10, 0, 0], "listed_under": []})
+    with pytest.raises(SystemExit):
+        L.compile_record(rows, tmp_path)

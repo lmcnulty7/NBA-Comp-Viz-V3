@@ -384,6 +384,71 @@ def load_finished(row: dict, folder: Path):
     return rec if reusable(rec, row) else None
 
 
+GUARD_FIX_NOTE = "excluded: development re-upload (guard fix, 2026-12-01)"
+
+
+def rejection_reason(rec: dict) -> str:
+    """Read-only description of a rejected video's stored moments; it changes no verdict and no rule."""
+    ms = rec.get("moments") or []
+    if not any(m.get("frames") for m in ms):
+        return "no_frames_read"
+    hit = [m for m in ms if m.get("games")]
+    if not hit:
+        return "frames_but_no_meeting_hit"
+    games = {g for m in hit for g in m["games"]}
+    if len(games) > 1:
+        return "different_meetings_at_different_moments"
+    return "one_meeting_hit_at_only_1_or_2_moments"
+
+
+def compile_record(rows: list, folder: Path) -> dict:
+    """The record over every ok row of the committed list, from stored identity.json files only (no network, no
+    re-run): a row whose video the guard now refuses is excluded; any other row needs a whole matching file."""
+    per, recs = {}, []
+    for row in rows:
+        try:
+            refuse([row["video"]])
+        except SystemExit:
+            per[row["video"]] = GUARD_FIX_NOTE
+            continue
+        rec = load_finished(row, folder)
+        if rec is None:
+            raise SystemExit(f"{WHO}: no whole stored identity.json for a listed video; nothing is compiled")
+        per[row["video"]] = rec["decision"]
+        recs.append(rec)
+    admitted = admit_order([(r["game"], r["video"], r["key"]) for r in recs
+                            if r["decision"] == "confirmed_admissible"])
+    reasons = {}
+    for r in recs:
+        if r["decision"] == "rejected":
+            k = rejection_reason(r)
+            reasons[k] = reasons.get(k, 0) + 1
+    decisions = {}
+    for v in per.values():
+        decisions[v] = decisions.get(v, 0) + 1
+    return {"rows": len(rows), "decisions": dict(sorted(decisions.items())), "admitted": admitted,
+            "rejection_reasons_read_only": dict(sorted(reasons.items())), "per_video": per}
+
+
+def cmd_record(args) -> dict:
+    """Compile the repository record from the stored identity.json files (the lead, 2026-12-01)."""
+    from tools.p8_common import REPO, atomic_write
+    from export.schemas import find_private
+    lst = committed_list()
+    rows = [r for r in lst["rows"] if r["format"] == "ok"]
+    rec = compile_record(rows, out_root())
+    out = {"what": "P8 Level 1 identity pass (docs/research/P8_level1_identity.md); identity only, no position, truth "
+                   "or score; compiled from the stored identity.json files, no network and no re-run",
+           "date": dt.date.today().isoformat(), "list_sha256": lst["sha256"], **rec, "cap_per_arena": CAP_PER_ARENA,
+           "runs": "run 1 (cap at 24), run 2 (the remaining video), then this compilation"}
+    text = json.dumps(out, indent=1)
+    if find_private(text):
+        raise SystemExit(f"{WHO}: the record holds private data")
+    atomic_write(REPO / "reports" / "research" / "p8_level1_identity.json", text)
+    print(json.dumps({k: out[k] for k in ("rows", "decisions", "admitted", "rejection_reasons_read_only")}, indent=1))
+    return out
+
+
 def cmd_run(args) -> dict:                                              # pragma: no cover (network; after the GO)
     import time
     from tools.p8_common import REPO, atomic_write
@@ -427,12 +492,13 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog=WHO)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("count")
+    sub.add_parser("record")
     sub.add_parser("list").add_argument("--go", action="store_true", help="only after the lead's GO")
     r = sub.add_parser("run")
     r.add_argument("--go", action="store_true", help="only after the lead's GO")
     r.add_argument("--resume", action="store_true", help="reuse whole identity.json files of committed rows; 120 min cap")
     a = ap.parse_args(argv)
-    {"count": cmd_count, "list": cmd_list, "run": cmd_run}[a.cmd](a)
+    {"count": cmd_count, "list": cmd_list, "run": cmd_run, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":
