@@ -1,0 +1,228 @@
+{
+ "rehearsal": "docs/research/P8_level1_seal.md v4.1, section 6 F (3)",
+ "result_sha256": "f4773ab12df951077d4e18fb022e7eda8f53bee75c927a8a41ef2b0a00ae8a8b",
+ "verdict": {
+  "abc_pass": true,
+  "checks": {
+   "coverage": {
+    "minimum": 0.95,
+    "pass": true,
+    "value": 0.998061463025258
+   },
+   "position_p50_ft": {
+    "pass": true,
+    "reference": 1.593,
+    "tolerance": 0.1,
+    "value": 1.593109369277954
+   },
+   "position_p90_ft": {
+    "pass": true,
+    "reference": 3.43,
+    "tolerance": 0.25,
+    "value": 3.430398941040039
+   }
+  },
+  "game": "lv1t1",
+  "layout_chosen": "csn_ba16_720",
+  "layout_registered": "csn_ba16_720",
+  "layout_same_as_registered": true,
+  "passes": true,
+  "status": "use"
+ },
+ "commit": "4e77bc1d9860e08c24aded7e1949b85eed9f49e7",
+ "manifest_sha256": "6a7b8adf06d9cd85f6737dcd626a058b259e0aa4087040691005bb0cbe8c4226",
+ "passes": true,
+ "planned_stop": {
+  "stage": "builds",
+  "signal": "SIGKILL",
+  "at": "2026-12-02T11:58:20Z",
+  "builds_started": "2026-12-02T11:48:20Z",
+  "chain_records": 57
+ },
+ "resume": {
+  "resume_once_calls": 1,
+  "resumed_at": "2026-12-02T11:58:54+00:00",
+  "status": "scored",
+  "released": true
+ },
+ "measurements": {
+  "active_lock_s_per_stage": {
+   "T": 17660.6,
+   "builds": 8488.4,
+   "score": 423.3
+  },
+  "active_lock_s_per_step": {
+   "identity": 0.0,
+   "prepare": 4.5,
+   "layout": 257.2,
+   "sync": 2540.4,
+   "direction": 1719.3,
+   "mirror": 24.9,
+   "label": 11264.8,
+   "fit (multipool v1)": 1849.5,
+   "accept_ab": 0.0,
+   "rebuild": 8325.0,
+   "check_c": 163.4,
+   "score": 423.3
+  },
+  "label_builds": {
+   "windows": 83,
+   "sections": 11,
+   "processed_frames": 20644,
+   "active_s_per_window": 135.7,
+   "s_per_processed_frame": 0.546,
+   "median_s_between_windows": 102.8,
+   "per_section_windows_and_wall_s": {
+    "s00": [
+     9,
+     995
+    ],
+    "s01": [
+     12,
+     1540
+    ],
+    "s02": [
+     7,
+     1126
+    ],
+    "s03": [
+     10,
+     1231
+    ],
+    "s04": [
+     5,
+     951
+    ],
+    "s05": [
+     8,
+     1565
+    ],
+    "s06": [
+     6,
+     970
+    ],
+    "s07": [
+     7,
+     1322
+    ],
+    "s08": [
+     6,
+     399
+    ],
+    "s09": [
+     6,
+     704
+    ],
+    "s10": [
+     7,
+     456
+    ]
+   }
+  },
+  "r23_rebuilds": {
+   "windows": 83,
+   "processed_frames": 20644,
+   "active_s_per_window": 100.3,
+   "s_per_processed_frame": 0.403,
+   "median_s_between_windows": 77.0,
+   "note": "section s00 was built twice: 651 wall s before the planned stop (not counted as active, no tick after its start) and 169 s after the resume"
+  },
+  "memory": {
+   "lock_peak_gb": {
+    "F3 run": 1.2,
+    "F3 resume": 1.4
+   },
+   "lock_peak_meaning": "export.heavy reports max(RUSAGE_SELF, RUSAGE_CHILDREN) ru_maxrss: the largest single process's peak, not the process tree's concurrent sum",
+   "orchestrator_in_process_peak_mb": 823,
+   "process_tree_sampled": false,
+   "tree_bound": "estimated upper bound, about 2.2 GB, assuming one build child at a time; the lock's peak is the largest single process, not the tree",
+   "why_not_sampled": "the ask to sample the tree arrived after the run had ended"
+  },
+  "provenance": "operational: measured from the scratch rehearsal workspace (its chain ticks, sealed pipeline log and build file times) after the run; not reproducible from the repository"
+ },
+ "disclosed_differences": [
+  {
+   "what": "step_fit's GSW gold-key paint check did not run (paint_check False); D202's truth for gsw_bkn_2015 had it",
+   "why": "tools.p8_frozen.step_fit turns it on when games_meta home is GSW or the tag is an R1.3 tag; the rehearsal key's games_meta has no home and its tag lv1t1 is not an R1.3 tag",
+   "effect": "the fit's accepted frames (2,984), A (5.37 px), B (2,529.2 s) and C still equal D202's for gsw_bkn_2015, and its regions (1396/51/1537) equal reports/research/p8_multistart_truth_gsw_bkn_2015.json fit_step.regions"
+  },
+  {
+   "what": "the pinned result file and the temporary ledger read \"Level 1 met on S1\"",
+   "why": "the outcome text is fixed in the orchestrator",
+   "effect": "on this rehearsal key it refers to lv1t1, the gsw_bkn_2015 re-upload, a development game in one GSW arena (min_arenas 1); it says nothing about S1"
+  }
+ ],
+ "sealed_games_paint_check": {
+  "source": "game ids only: testset.json broadcast_cv_2015_16 games and p8_level1_identity.json admitted; no S1 data opened",
+  "games": 5,
+  "homes": [
+   "LAC",
+   "LAL",
+   "MIA",
+   "TOR"
+  ],
+  "any_gsw_home": false,
+  "r13_tag_possible": false,
+  "r13_tags": [
+   "gsw_bkn_2015",
+   "gsw_cha_2016",
+   "gsw_ind_2016",
+   "gsw_sac_2015"
+  ],
+  "conclusion": "no sealed game is a GSW home game and the sealed tags (lv1tN) are not R1.3 tags, so the paint check is off for the sealed run for the same reason; to be rechecked on the sealed key's games_meta at sealing"
+ },
+ "bit_identity_to_D202": {
+  "measured": "2026-12-02, read-only lock jobs 'p8 l1 rehearsal bit-identity ...' (frozen CV python, ffmpeg)",
+  "video_files": {
+   "original": {
+    "video_id": "-u83b73fFbY",
+    "role": "D202's source for gsw_bkn_2015",
+    "sha256": "dafcad401bd7a68fd25e2428f4dfed88cdd67ba0d8cfa08b458a7612951346c2"
+   },
+   "reupload": {
+    "video_id": "5ehjglPdY2g",
+    "role": "F (3)'s input",
+    "sha256": "a323739a3d4bb66499a739d2c9ca6022e3d6f11d6bb4a7e28dd8f9c9dc381623"
+   },
+   "bytes_each": 2462860816,
+   "files_equal": false
+  },
+  "decoded_content": {
+   "frame_count": {
+    "original": 381429,
+    "reupload": 381429
+   },
+   "frames_compared": [
+    38142,
+    114428,
+    190714,
+    267000,
+    343286
+   ],
+   "decoded_frame_sha256_equal": true,
+   "video_packets_md5": {
+    "original": "be564e810d2b813cd3d3e2cdb2933c15",
+    "reupload": "be564e810d2b813cd3d3e2cdb2933c15"
+   },
+   "reading": "the same encoded video stream in a different container"
+  },
+  "workspace": {
+   "fresh": true,
+   "files": 1580,
+   "all_created_after_run_start": "2026-12-02T06:53:21Z",
+   "V3_P8_ROOT": "the rehearsal workspace (set by the session)",
+   "artifact_names": "tag lv1t1 only",
+   "files_named_gsw_bkn_2015": 0,
+   "links": "only into the rehearsal root (moments, the split's source)",
+   "logs_naming_work_ref_work_ms_or_p8_data": 0,
+   "D202_outputs_read": false
+  },
+  "copied_input": {
+   "file": "sportvu/11.14.2015.BKN.at.GSW_moments.json",
+   "from": "the reference workspace's sportvu/ (the main checkout's R1.3 moments), at F (3) prep",
+   "kind": "SportVU input data, not a D202 output",
+   "equal_to_fresh_parse": "its 88,252 moments equal a fresh parse of the downloaded .7z with the frozen sportvu.fetch.parse; it differs only in metadata no step reads (the game field holds the archive name, player keys are strings after JSON)"
+  },
+  "reading": "F (3) ran the whole path from scratch on input identical in content to D202's. It shows that the path and the bookkeeping work and reproduce D202 exactly. It does not test robustness to a different encode, and that is not something F (3) set out to show."
+ }
+}

@@ -1,0 +1,250 @@
+{
+ "games": [
+  "gsw_bkn_2015",
+  "gsw_cha_2016"
+ ],
+ "rehearsal": "docs/research/P8_level1_seal.md v4.1, section 6 F (2)",
+ "arena": {
+  "verdict": "pass",
+  "mixed": false,
+  "cells": {
+   "position_p50_ft": "pass",
+   "position_p90_ft": "pass",
+   "coverage": "pass"
+  },
+  "level1": {
+   "position_p50_ft": {
+    "value": 1.5802611112594604,
+    "interval": [
+     1.52703,
+     1.63635
+    ]
+   },
+   "position_p90_ft": {
+    "value": 3.37046115398407,
+    "interval": [
+     3.25978,
+     3.49309
+    ]
+   },
+   "coverage": {
+    "value": 0.9957030895391413,
+    "interval": [
+     0.99019,
+     0.99902
+    ]
+   }
+  },
+  "printed_level2": {
+   "missed": {
+    "value": 0.21431908230530997,
+    "interval": [
+     0.20262,
+     0.22633
+    ]
+   },
+   "matched_share": {
+    "value": 0.886620412824195,
+    "interval": [
+     0.87875,
+     0.89381
+    ]
+   }
+  },
+  "hidden_level2": {
+   "detection": {
+    "value": 0.05886118656677682,
+    "interval": [
+     0.05407,
+     0.06512
+    ]
+   },
+   "placement": {
+    "value": 0.15545789573853314,
+    "interval": [
+     0.14601,
+     0.16478
+    ]
+   },
+   "ghosts_per_box": {
+    "value": 0.12109171927218715,
+    "interval": [
+     0.11123,
+     0.13222
+    ]
+   },
+   "ghosts_per_player": {
+    "value": 0.11284322715711888,
+    "interval": [
+     0.10328,
+     0.12331
+    ]
+   },
+   "net_error": {
+    "value": 0.32716230946242886,
+    "interval": [
+     0.30778,
+     0.34927
+    ]
+   },
+   "net_error_1to1": {
+    "value": 0.4100212813813866,
+    "interval": [
+     0.38748,
+     0.43458
+    ]
+   },
+   "nearfield_bias_ft": {
+    "value": 1.4106624126434326,
+    "interval": [
+     1.31864,
+     1.50246
+    ]
+   },
+   "team": {
+    "value": 0.833816483472239,
+    "interval": [
+     0.81803,
+     0.84903
+    ]
+   },
+   "counts": {
+    "windows": 156,
+    "in_frame": 57797,
+    "nr_boxes": 53860
+   }
+  },
+  "games": [
+   "gsw_bkn_2015",
+   "gsw_cha_2016"
+  ],
+  "per_game": {
+   "gsw_bkn_2015": {
+    "level1": {
+     "position_p50_ft": {
+      "value": 1.593109369277954,
+      "interval": [
+       1.54,
+       1.663
+      ],
+      "method": "scorer"
+     },
+     "position_p90_ft": {
+      "value": 3.430398941040039,
+      "interval": [
+       3.295,
+       3.582
+      ],
+      "method": "scorer"
+     },
+     "coverage": {
+      "value": 0.998061463025258,
+      "interval": [
+       0.996,
+       1.0
+      ],
+      "method": "scorer"
+     }
+    },
+    "printed_level2": {
+     "missed": {
+      "value": 0.21998638066053797,
+      "interval": [
+       0.20527,
+       0.23646
+      ]
+     },
+     "matched_share": {
+      "value": 0.875485188968335,
+      "interval": [
+       0.86438,
+       0.88744
+      ]
+     }
+    },
+    "cells": {
+     "position_p50_ft": "pass",
+     "position_p90_ft": "pass",
+     "coverage": "pass"
+    }
+   },
+   "gsw_cha_2016": {
+    "level1": {
+     "position_p50_ft": {
+      "value": 1.566381812095642,
+      "interval": [
+       1.483,
+       1.648
+      ],
+      "method": "scorer"
+     },
+     "position_p90_ft": {
+      "value": 3.3038411140441895,
+      "interval": [
+       3.137,
+       3.493
+      ],
+      "method": "scorer"
+     },
+     "coverage": {
+      "value": 0.9930358524632448,
+      "interval": [
+       0.982,
+       0.999
+      ],
+      "method": "scorer"
+     }
+    },
+    "printed_level2": {
+     "missed": {
+      "value": 0.20846378443029515,
+      "interval": [
+       0.19133,
+       0.22795
+      ]
+     },
+     "matched_share": {
+      "value": 0.89812502198614,
+      "interval": [
+       0.88835,
+       0.90671
+      ]
+     }
+    },
+    "cells": {
+     "position_p50_ft": "pass",
+     "position_p90_ft": "pass",
+     "coverage": "pass"
+    }
+   }
+  },
+  "bootstrap": {
+   "n": 2000,
+   "seed": 0,
+   "unit": "window"
+  },
+  "report_only_game_bootstrap": {
+   "report_only": true,
+   "games": [
+    "gsw_bkn_2015",
+    "gsw_cha_2016"
+   ],
+   "n": 2000,
+   "seed": 0,
+   "interval": {
+    "position_p50_ft": [
+     1.56638,
+     1.59311
+    ],
+    "position_p90_ft": [
+     3.30384,
+     3.43045
+    ],
+    "coverage": [
+     0.99304,
+     0.99806
+    ]
+   }
+  }
+ }
+}

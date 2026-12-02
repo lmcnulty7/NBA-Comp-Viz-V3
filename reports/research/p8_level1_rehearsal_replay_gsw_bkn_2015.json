@@ -1,0 +1,19 @@
+{
+ "rehearsal": "docs/research/P8_level1_seal.md v4.1, section 6 F (1)",
+ "game": "gsw_bkn_2015",
+ "windows": 83,
+ "stored_windows": 83,
+ "windows_differ": [],
+ "rows_differ": [],
+ "passes": true,
+ "shares": {
+  "truth_share": 0.17009868233415093,
+  "live_wide_share": 0.9174556677302924,
+  "counts": {
+   "truth_frames": 17531,
+   "testable": 2982,
+   "live_s": 1911.7,
+   "live_wide_s": 1753.9
+  }
+ }
+}

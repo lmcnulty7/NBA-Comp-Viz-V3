@@ -350,3 +350,193 @@ per-arena rows for MIA and Staples under "Level 1 not shown on S1". Lucien may j
 8. **The budget:** about 20 to 34 lock hours for S1, or up to about 77 with the enlargement, against section 9's
    forecast that Toronto likely gives no truth.
 9. **The manifest** of section 7, including the new decision code, signed as hashed at sealing.
+
+## 11. v4.1 (2026-12-01): D230 and the build's mechanics
+
+Dated note after the build's review (tools/p8_level1_orch.py, the review fixes on r-p8-l1orch). Sections 1 to 10 stand
+as signed (D229). This note records Lucien's rulings and the review fixes that change how the run works. No
+threshold, bar, interval rule or outcome cell changes.
+
+**D230, Lucien's rulings.**
+- X1 (a): a game whose stage raises the same non-kill error twice reads "not measured: error". The traceback goes to
+  the sealed log only, the run continues, and the reading is disclosed with the result. A kill (section 3), a cap, a
+  tree, seal, pin or file check, an out-of-memory stop or an interrupt is not such an error.
+- X2 (a): stage T runs the identity pass's frozen rule for S1's four games, inside score_once: 3 moments, exactly one
+  meeting (tools.p8_identity, with tools.p8_level1_identity's meetings plus the game itself), on the pinned local
+  video. A fail reads unused. 11.22.2015 TOR at LAC uses its identity record, pinned by its sha256 in the key.
+- The rulings are fixed in the code and recorded in the manifest. The seal check refuses a manifest that records
+  other rulings.
+
+**Preflight before score_once.** Every precondition runs before the "started" entry exists, so a failure there uses
+up nothing. That covers the environment, the interpreter and its imports, the workspace outside the repository and
+DATA_ROOT, the 12 layouts, the workspace paths, the CV guard on the tags, the process lock and the full seal check.
+Refusals also include a key that any ledger entry already carries. Inside score_once, the scorer's first act is the
+chain's genesis record.
+
+**The seal check on every start.** It runs again at every start, fresh or resumed, and is never skipped by a
+checkpoint; a failure is never checkpointed. It checks that:
+- the manifest's sha256 is the key's, and its ledger name is level1_s1;
+- HEAD descends from the manifest's commit;
+- every tracked file hashes as pinned, except the test set, the ledger, the manifest, docs/ and PLAN.md (so the frozen
+  registries are covered);
+- the run is in a dedicated worktree (below);
+- the models, constants, libraries, machine and play-by-play match;
+- each game's SportVU archive has the git blob the manifest records.
+
+**A dedicated worktree.** The lead adds D lines to PLAN.md and merges other branches during a run of 25 to 42 lock
+hours, so the sealed run never runs from the main checkout. The run and its ledger write live in a worktree of their
+own under nba-v3-worktrees. That worktree is on a detached HEAD at the manifest's commit, or at a descendant whose
+changes from it are all in the allowlist. Preflight and the seal check at every start refuse anything else. The
+ledger entry and the run's committed records are merged into v4-research after the release.
+
+**min_arenas in the key.** The futility gate's arena count is pinned in the key and sealed by key_sha256. The
+committed key must hold 2 (D227 (2)), and any other value is refused when the test set is loaded. Only a temporary
+key whose every identity is set by hand for the rehearsal may hold 1, and the rehearsal's summary prints it.
+
+**The release in the ledger.** Every chain record's count and head go into the ledger entry. Before anything is
+printed, the release (the result's and the Level 2 file's sha256, the chain head) is written into the chain and into
+the ledger entry. resume_once refuses an entry that records a release, and a chain shorter than the recorded count or
+with another head at it. A torn last chain line (a write cut by a crash) ends the chain.
+
+**Neutral tags.** The key's tags have the form lv1t1, lv1t2 and so on. Neither a tag nor a window clip named after it
+is flagged by the CV guard, so the build child's own guard passes with no lift. The guard lift applies only when
+score_once or resume_once runs on the committed test set and ledger, and only for the key's own games, videos and
+tags. A temporary key (the rehearsal's) registers its games but lifts nothing, and may not name any CV test item.
+
+**Development range values.** The truth share and the live-wide share are printed beside each arena against the
+development range. No committed record other than p8_rebaseline.json holds those shares for D202's current truths, and
+that file holds hou_cle_2016's rows, so it is not read. Instead, the rehearsal's exact replay (section 6 F (1)) of
+gsw_bkn_2015 and gsw_cha_2016 records each game's shares from D202's stored artifacts. Those records are committed as
+reports/research/p8_level1_rehearsal_replay_gsw_bkn_2015.json and ..._gsw_cha_2016.json, and the range is
+[min, max] over the two. It exists only after both replays pass, and the manifest and the seal check require it.
+
+**Other mechanics fixed by the review.**
+- Caps count from each stage's dated start record, across a resume. A stage whose steps all finished keeps its
+  outcome. Caps and kills read "not measured"; a B fail or an identity fail reads unused.
+- The checkpoints of T and the builds hash the files later stages read, rechecked before those stages.
+- The split runs in a scratch folder and is renamed into place.
+- Resident memory is logged at every stage and section, with a procedure stop above 12 GB.
+- A process lock refuses a resume while the original process lives.
+- A game's own cells use the pinned scorer's window bootstrap (1,000 resamples, seed 0), as section 4 C says. Arena
+  cells use the pooled bootstrap (2,000, seed 0). Every cell compares unrounded interval ends with the bars, and
+  rounding is for display only.
+- Disclosed with the result: the 10 percent label kill is effectively 0 percent, because the frozen fit needs every
+  synced section labelled. A section still failing after its retries leaves the game without a complete fit (check B).
+
+**Second review of the build (2026-12-01).** Changes from the re-review of f9e86459. The lead decided the lines
+marked "the lead's decision".
+- 2026-12-01, the lead's decision: an environment error (OSError, which includes a missing file and a full disk) is a
+  procedure stop, like the file checks D230 already excludes. The entry stays "started" and resume_once continues; no
+  game is spent on it.
+- 2026-12-01, the lead's decision: the run never reads the Drive mount. At sealing, the contract manifest and the
+  play-by-play of every game and every identity candidate are copied into the sealed root (contract/). They are pinned
+  in the key and the manifest, and DATA_ROOT points at the copies during the run. A file under the real DATA_ROOT
+  opened inside the scorer is a procedure stop.
+- 2026-12-01, the lead's decision: when files a later stage reads no longer hash as at their checkpoint on a resume, the
+  default is a recorded, reviewed redo of that game's stage. No number has been shown at that point. The files move to
+  failed/, a "redo" record goes into the chain, and the stage runs again. A second change of the same stage, or a redo
+  that reads another outcome, stops for review.
+- The started ledger entry holds the key's key_sha256 and pins_sha256, and resume_once refuses another key. The seal
+  check requires the key's games, arenas and video, moments and play-by-play pins to equal the manifest's. The
+  committed key's identities are d85_selection for S1's four games and record for 11.22.2015 TOR at LAC. Identity set
+  by hand is refused on any game of the committed key.
+- Caps count active lock seconds only. Elapsed time is recorded at every step and section boundary and summed across a
+  resume, so a crash's downtime never counts; scoring adds the builds' active seconds the same way.
+- One sealed root and one workspace. The committed key runs only on level1_root() and its default workspace. A
+  machine-wide marker under the sealed root, outside git, is written at "started". A fresh run refuses while it or a
+  chain exists.
+- Rehearsal step F (0), before F (3): the frozen identity rule on the gsw_bkn_2015 re-upload (5ehjglPdY2g) and on one
+  other Track A confirmed development upload, each against its true game's candidates. Both must confirm, judged in
+  code (reports/research/p8_level1_rehearsal_identity.json). The rehearsal run refuses until it passes. The identity
+  rule's frames are built in a scratch folder and renamed whole.
+- The run lock records the boot time and the process's start time, so a lock left by a crash or a reboot reads dead.
+- Writes use F_FULLFSYNC on macOS (the chain, the records and the ledger). The ledger's checkpoint count is written
+  only after the chain record is durable.
+- A guard or registry refusal inside a step is a procedure stop, never an X1 error. X1 counts as "the same error" a
+  repeat of the exception type and message; two different errors get a third attempt, and then X1 applies.
+- A started entry whose chain holds the release, but whose ledger entry is unfinished (a crash in between), is
+  finished from the pinned result file when its sha256 is the released one (research_testset.finish_released). It is
+  never rescored.
+- HEAD is rechecked at every stage, with the clean tree.
+
+**Runbook for the run.** Automatic macOS, Homebrew and pip updates are off for the whole run. The run uses the frozen
+CV interpreter and its pinned libraries only, and the seal check compares the libraries at every start. Preflight
+warns when macOS automatic updates are on.
+
+**Third review of the build (2026-12-01).** Changes from the third review of 7fd08376. The lead decided the lines
+marked "the lead's decision".
+- 2026-12-01, the lead's decision, reversing the second review's redo line: there is no redo. Before a stage's
+  checkpoint hashes its files, each hashed file is made durable (F_FULLFSYNC on the file, then on its folder). That
+  covers the frozen artifacts: section time maps, the layout, split and mirror records, the label builds' clips,
+  sidecars, time maps and device records, the multipool seed runs and record, the truth and its labels, and the step
+  done markers; after the builds, the r23 builds, the check C record and the acceptance. A later mismatch then means
+  a recorded file changed after its checkpoint: corruption, tampering, or a later step rewriting it (corrected in the
+  fourth review below). It writes a "corrupt" record, and every resume refuses that chain. **Disclosed: this
+  is a known way to lose the test.** Why: the redo let a changed outcome through under the old gate, carried the old
+  cap time, and its review would have meant reading stage T values before the release.
+- 2026-12-01, the lead's decision: OSError is split in two.
+  - ENOSPC, EIO, ENXIO, a missing executable and any path under the real DATA_ROOT are procedure stops (resume after a
+    fix).
+  - Every other OSError is recorded in the chain with its step, type, errno and message. When the same one recurs at
+    the same step, across resumes included, X1 (a) applies and the game reads "not measured: error". **Disclosed with
+    the result.**
+- A second fresh run is refused three ways:
+  - The committed run refuses while the sealed root's environment variable is set.
+  - Its started marker sits at one fixed machine-wide path (_p8-level1-started.json in the
+    nba-v3-worktrees folder, outside git), written right after the genesis record so a failed write is resumable. A fresh committed run
+    refuses while the marker exists.
+  - The seal check refuses a pinned file that is a link or resolves outside the sealed root. It also compares the
+    sha256 of the resolved sealed root path with the manifest's.
+- The reserved game is refused by the identity candidates and by rehearsal F (0).
+- The seal check requires identity candidates for every d85_selection game. For the committed run, it also requires
+  the committed F (0) and F (3) rehearsal records, each with passes true (F (3): the rehearsal run's own verdict,
+  written by `rehearsal-record`).
+- finish_released requires the ledger's chain head to be the released record or the record just before it.
+- A layout outside the 12 is a procedure stop (a guard marker), not an X1 error.
+- The identity rule's moment folder is synced after its rename.
+
+**Fourth review of the build (2026-12-01).** Changes from the fourth review of 84d03726. The lead decided the line
+marked "the lead's decision".
+- Blocker fixed: stage T's done markers are its own steps' only (split, sync, direction, mirror, label), named exactly
+  as tools.p8_frozen.done_path names them, with an exact tag boundary (lv1t1 never takes lv1t10's files). The rebuild
+  and score markers written later are no longer part of T's files.
+  - The file check compares only the files recorded at the checkpoint: each must still exist and hash the same. A
+    file created later is never evidence.
+  - An integration test drives RealPipeline's file bookkeeping through stage T, the builds and scoring on a scratch
+    workspace, with p8_frozen's real names and no model or video. A real run is not flagged.
+  - Wording corrected: a mismatch means a recorded file changed after its durable checkpoint, through corruption,
+    tampering, or a later step rewriting it. No frozen step is known to rewrite one; the rehearsal's whole path
+    (F (3)) runs the real steps and would show it. A mismatch still refuses every resume, as disclosed above.
+- 2026-12-01, the lead's decision, replacing the third review's in-process count:
+  - An OSError is never X1 within one process. A second OSError in the same process (the same signature or another),
+    or a step ending on one, is a procedure stop, so a resume clears process state (open files, memory). (Fifth review,
+    2026-12-01: the earlier text covered only the same signature.)
+  - X1 (a) applies only when the same signature recurs at the same step in a later process, with no successful
+    completion of that step in between. A successful step writes an "ok" record, which resets the count.
+  - The procedure list gains EMFILE, ENFILE, ENOMEM, EAGAIN, ETIMEDOUT and EBUSY.
+  - A missing program is one that subprocess failed to start and shutil.which cannot find.
+- The F (3) record is tied to its run and its code. `rehearsal-record` checks the result's sha256 against the
+  rehearsal chain's released record and its ledger release, and stores the rehearsal manifest's built_at_commit.
+- The F (0) record stores the commit it ran at, on a clean tree.
+- For the committed run, the seal check requires each record's commit to be an ancestor of the sealed manifest's
+  commit, with every change between them a rehearsal record or an allowlisted path.
+- A resume writes the machine-wide started marker when it is absent.
+
+**Sealing runbook (fourth review).**
+- Under the sealed root, sportvu/ (the archives and the moments parsed from them) and contract/ (the contract
+  manifest and play-by-play copies, by `tools.p8_level1_manifest stage-contract`) are created as regular files, never
+  links.
+- The admitted game's video (11.22.2015 TOR at LAC) is copied into video/, not linked.
+- The seal check refuses any pinned file that is a link or resolves outside the root.
+
+**After the rehearsal (2026-12-02).**
+- 2026-12-02, the lead's decision, chosen over a code change that would need a new F (3): the 12 GB stop reads the
+  orchestrator's own RSS only, not its build children. The rehearsal measured about 1.4 GB as the largest single
+  process, with the builds running one at a time. During the sealed run, a read-only logger outside the run samples the
+  whole process tree's RSS and never stops the run.
+- 2026-12-02: the label builds measured 0.546 s per processed frame, against the design's 0.44. This game's stage T took
+  4.91 of its 7.8 cap hours, so a sealed game with about 140 or more label windows could reach the T cap and read "not
+  measured". The cap is unchanged.
+- 2026-12-02, sealing runbook: each sealed game's moments are parsed from its archive at sealing, as
+  tools.p8_frozen.step_moments does (sportvu.fetch.parse), never copied from another workspace. (The rehearsal copied
+  bkn's moments from the reference workspace; they equal a fresh parse of its archive.)
