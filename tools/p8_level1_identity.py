@@ -30,6 +30,7 @@ P8_NO_GAMES = False
 D85_HOMES = ("MIA", "TOR", "LAC", "LAL")
 ARENA_OF = {"MIA": "MIA", "TOR": "TOR", "LAC": "Staples", "LAL": "Staples"}
 HOU_IDS = ("01.15.2016.CLE.at.HOU", "XDdGwBq0KB8", "hou_cle_2016")      # reserved (D203), refused here
+KNOWN_REUPLOADS = ("5ehjglPdY2g",)      # P8_FEASIBILITY.md: a re-upload of gsw_bkn_2015 (guard fix, 2026-12-01)
 CAP_PER_ARENA = 3                                                   # S1's games count (the design's 3.5)
 S1_PER_ARENA = {"MIA": 2, "TOR": 1, "Staples": 1}                   # counts only; S1's ids are never named
 FULL_MIN_S = 2400                                                   # sportvu.manifest.MIN_BROADCAST_S, frozen
@@ -73,13 +74,35 @@ def is_s1_video(vid: str) -> bool:
     return False
 
 
-def refuse(items: list) -> None:
-    """The narrow guard for video ids and listing games: spent held-out items, development games and videos,
-    hou_cle_2016 and S1's videos are refused."""
-    from analytics.eval import is_heldout_game
+def track_a_confirmed_videos() -> set:
+    """Videos Track A's identity check confirmed as a game (P8_step0.md; the workspace's identity records). All are
+    training-class development or new-arena uploads, re-uploads included."""
+    from tools.p8_common import p8_root
+    out = set()
+    for f in sorted((p8_root() / "identity").glob("*/identity.json")):
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if d.get("status") == "confirmed" and d.get("video_id"):
+            out.add(str(d["video_id"]))
+    return out
+
+
+def dev_upload_ids() -> set:
+    """Guard fix (2026-12-01): development game ids and every known development upload, not only the registered one:
+    dev_games(), Track A's confirmed uploads and P8_FEASIBILITY.md's known re-uploads."""
     from tools.p8_common import dev_games
     dev = dev_games()
-    dev_ids = {str(x) for g in dev.values() for x in (g.get("sportvu"), g.get("video_id")) if x} | set(dev)
+    return ({str(x) for g in dev.values() for x in (g.get("sportvu"), g.get("video_id")) if x} | set(dev)
+            | track_a_confirmed_videos() | set(KNOWN_REUPLOADS))
+
+
+def refuse(items: list) -> None:
+    """The narrow guard for video ids and listing games: spent held-out items, development games and every known
+    development upload, hou_cle_2016 and S1's videos are refused."""
+    from analytics.eval import is_heldout_game
+    dev_ids = dev_upload_ids()
     for i in map(str, items):
         if is_heldout_game(i):
             raise SystemExit(f"{WHO}: spent held-out item {i}")

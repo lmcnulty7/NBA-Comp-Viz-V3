@@ -162,3 +162,19 @@ def test_resume_reuses_only_whole_matching_records(tmp_path):
     (d / "identity.json").write_text("{partial")
     assert L.load_finished(row, tmp_path) is None
     assert L.RESUME_CAP_S == 120 * 60
+
+
+def test_guard_fix_refuses_development_reuploads(tmp_path, monkeypatch):
+    with pytest.raises(SystemExit):
+        L.refuse(["5ehjglPdY2g"])                                       # the gsw_bkn_2015 re-upload
+    d = tmp_path / "work" / "identity" / "youtube_reuplVid01"
+    d.mkdir(parents=True)
+    (d / "identity.json").write_text(json.dumps({"video_id": "reuplVid01x", "status": "confirmed"}))
+    (tmp_path / "work" / "identity" / "youtube_rejVid00001").mkdir()
+    (tmp_path / "work" / "identity" / "youtube_rejVid00001" / "identity.json").write_text(
+        json.dumps({"video_id": "rejVid00001", "status": "rejected"}))
+    monkeypatch.setenv("V3_P8_ROOT", str(tmp_path / "work"))
+    assert L.track_a_confirmed_videos() == {"reuplVid01x"}
+    with pytest.raises(SystemExit):
+        L.refuse(["reuplVid01x"])                                       # a Track A confirmed upload
+    L.refuse(["rejVid00001"])                                           # a rejected one is not a development upload
