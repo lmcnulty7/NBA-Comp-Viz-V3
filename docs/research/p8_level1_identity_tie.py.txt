@@ -1,0 +1,66 @@
+"""Sealing, the identity tie: the identity pass's 3 stored 8-second sections of the admitted video against the full
+download at the same moments. For 5 frames of each section (indices 0, 120, 240, 360, 479), the best-matching frame of
+the full video within 2 s either side of the expected time (grayscale 320x180 search), then at full resolution:
+sha256 equality and the mean absolute pixel difference, with the frame offset from the expected position.
+Prints numbers only (no pixel content)."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+full, sec_dir = Path(sys.argv[1]), Path(sys.argv[2])
+PICK = (0, 120, 240, 360, 479)
+cap = cv2.VideoCapture(str(full))
+fps = cap.get(cv2.CAP_PROP_FPS)
+
+
+def small(fr):
+    return cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (320, 180), interpolation=cv2.INTER_AREA).astype(np.int16)
+
+
+out = {"full_fps": fps, "moments": []}
+for sp in sorted(sec_dir.glob("s*.mp4")):
+    start = int(sp.stem[1:])
+    sc = cv2.VideoCapture(str(sp))
+    sfr = {}
+    i = 0
+    while True:
+        ok, fr = sc.read()
+        if not ok:
+            break
+        if i in PICK:
+            sfr[i] = fr
+        i += 1
+    sc.release()
+    n_sec = i
+    t0 = max(0.0, start - 2.0)
+    cap.set(cv2.CAP_PROP_POS_MSEC, t0 * 1000.0)
+    buf = []                                    # (timestamp s, small gray, full frame) over [start - 2, start + 10]
+    while True:
+        ok, fr = cap.read()
+        if not ok:
+            break
+        t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+        if t > start + 10.0:
+            break
+        buf.append((t, small(fr), fr))
+    rows = []
+    for k, f in sfr.items():
+        expect = start + k / fps
+        s = small(f)
+        cands = [(abs(b[1] - s).mean(), j) for j, b in enumerate(buf) if abs(b[0] - expect) <= 2.0]
+        if not cands:
+            rows.append({"section_frame": k, "match": None})
+            continue
+        _, j = min(cands)
+        t, _, ff = buf[j]
+        mad = float(np.abs(ff.astype(np.int16) - f.astype(np.int16)).mean())
+        rows.append({"section_frame": k, "offset_frames": round((t - expect) * fps), "full_time_s": round(t, 3),
+                     "mean_abs_pixel_diff": round(mad, 3),
+                     "sha256_equal": hashlib.sha256(ff.tobytes()).hexdigest() == hashlib.sha256(f.tobytes()).hexdigest()})
+    out["moments"].append({"section": sp.name, "start_s": start, "section_frames": n_sec, "frames": rows,
+                           "mean_mad": round(float(np.mean([r["mean_abs_pixel_diff"] for r in rows if r.get("match", 1) is not None])), 3)})
+print(json.dumps(out, indent=1))

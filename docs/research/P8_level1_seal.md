@@ -310,6 +310,10 @@ Also:
 - The identity pass's videos (its committed list), all read past metadata.
 - External training data (gate v2's CLIP backbone, the court and detector lineage) cannot be checked for S1's
   broadcasts, and that is stated.
+- Sealing (2026-12-02): the admitted game's video (11.22.2015 TOR at LAC, 5m_ztq_lhHI) was downloaded at sealing on
+  2026-12-02, and the identity tie decoded its frames within 2 s of the identity pass's own three moments (2056 s,
+  4113 s and 6170 s), comparing them with the stored sections (section 12). S1's videos and the admitted video were
+  hashed and probed for format only.
 
 ## 9. Budget, per stage
 
@@ -561,6 +565,9 @@ viewed or printed; hashing, copying and parsing were the only touches.
   step_moments does; none copied.
 - Contract copies (stage-contract): the contract manifest and the play-by-play of the five games. The identity
   candidates of S1's four games are the games themselves (no other meeting of their teams passes the meetings rule).
+- Archive check (2026-12-02): a read-only GitHub contents-API lookup, without downloading the file, gives the admitted
+  archive's blob sha at the archive repository's commit f7d4cf2c as 97395da1b014a4bb6379b378109b639a811c2e39, equal to
+  the downloaded archive's git blob.
 - No game is in sportvu/splits.json's held-out lists. No pinned file is a link or lies outside the root.
 
 **Identity tie (the lead's decision: accepted).** The identity pass's three stored 8-second sections of 5m_ztq_lhHI
@@ -576,8 +583,11 @@ re-encoded at the cut (--force-keyframes-at-cuts).
 
 (MAD: mean absolute pixel difference; offsets in frames from the expected position.) 13 of 15 frames match at offset
 0 with MAD 0.66 to 3.25, re-encode noise. The two misses are the forced-keyframe first frames of two sections. The
-reading that this is a cut-edge effect is **not proven**. Frames 120 to 479 match in all three sections, so the full
-file is the video the identity pass read.
+reading that this is a cut-edge effect is **not proven**: s002056's first frame, also a forced-keyframe cut, matched at
+offset 0. Frames 120 to 479 match in all three sections, so the full file is the video the identity pass read. This
+acceptance reading was made after the measurement. The per-frame rows are in
+docs/research/p8_level1_identity_tie.json, and a copy of the script that ran is
+docs/research/p8_level1_identity_tie.py.txt.
 
 **The key and the manifest.**
 - The committed key broadcast_cv_2015_16_level1: tags lv1t1 to lv1t5 in sorted game-id order; video ids from the
@@ -588,3 +598,23 @@ file is the video the identity pass read.
   0c8982883f06590fdaa42414fcf12bab3b1fefd6385ce552098dd21292a9c645, 21 pinned files.
 - The manifest reports/research/p8_level1_manifest.json, built with data by the frozen CV python at 54f125f2
   (built_at_commit): sha256 a1caf30972849b86860dd27e030f9d4fc00f296ecd7c3acb4a738044e4da4ff5.
+
+**Disclosures added after the sealing review (2026-12-02).**
+- Three failing fast tests. The sealed tree (f8f3546a) knowingly carries three tests that fail once the key is
+  committed: tests/test_research_testset.py test_the_cv_test_games_are_in_no_other_source (a held-out guard: it
+  requires the CV test games to appear in no other source, and the Level 1 key names S1's four),
+  tests/test_p8_level1_orch.py test_the_original_key_stays_at_4_games_and_has_no_level1_source_yet (written before
+  sealing: it requires the committed test set to hold no Level 1 source), and test_the_key_builder_seals_games_tags_meta_and_pins
+  (its temporary test set copies the committed file, which now holds the key, so adding a key there is refused). tests/
+  is not allowlisted, and changing a guard test needs Lucien's ruling (D229 (3)); the fix lands on v4-research outside
+  the run worktree. The run code does not depend on them: no module under tools/ or export/ imports tests/, and the run
+  executes no test.
+- Identity candidates. All five candidate sets are single: S1's four at sealing (the meetings rule leaves only the game
+  itself), and the admitted game's check in the identity pass (one meeting). The frozen rule therefore checks agreement
+  with the named game only. A wrong video would be caught only if its scores and clocks failed to match the named
+  game's play-by-play at the 3 moments, a false-match rate never measured. The only indirect evidence is the identity
+  pass's 19 of 24 rejections whose frames hit no meeting at any moment.
+- What the key does not say about the admitted game (the key is not edited). 11.22.2015 TOR at LAC is a SportVU
+  contract game with status ok and not held out, so it is an analytics training game: the caveat "the analytics were
+  fitted on these games' SportVU" applies to it as to S1. Its video, 5m_ztq_lhHI, came from the identity pass
+  (docs/research/P8_level1_identity.md, D228), not from D85's channel selection.
