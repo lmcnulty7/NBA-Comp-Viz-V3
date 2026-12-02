@@ -1,0 +1,1172 @@
+{
+ "what": "P8 Level 1 identity pass: the candidate list, committed before any section download",
+ "date": "2026-12-01",
+ "rows": [
+  {
+   "video": "fPg_s7An-Go",
+   "source": "youtube",
+   "key": [
+    14,
+    0,
+    0
+   ],
+   "listed_under": [
+    "01.02.2016.PHI.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "PHI"
+   ],
+   "meetings": [
+    "01.02.2016.PHI.at.LAC"
+   ],
+   "duration": 2889,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "D8VXzvpWSvo",
+   "source": "youtube",
+   "key": [
+    17,
+    0,
+    0
+   ],
+   "listed_under": [
+    "01.03.2016.CHI.at.TOR"
+   ],
+   "teams": [
+    "CHI",
+    "TOR"
+   ],
+   "meetings": [
+    "01.03.2016.CHI.at.TOR",
+    "12.28.2015.TOR.at.CHI"
+   ],
+   "duration": 6712,
+   "height": 720,
+   "vcodec": "avc1.4D4020",
+   "format": "ok"
+  },
+  {
+   "video": "mqMufOzz7Ek",
+   "source": "youtube",
+   "key": [
+    17,
+    0,
+    2
+   ],
+   "listed_under": [
+    "01.03.2016.CHI.at.TOR"
+   ],
+   "teams": [
+    "CHI",
+    "TOR"
+   ],
+   "meetings": [
+    "01.03.2016.CHI.at.TOR",
+    "12.28.2015.TOR.at.CHI"
+   ],
+   "duration": 6710,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "TVpmzFOSKos",
+   "source": "youtube",
+   "key": [
+    19,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.03.2016.PHX.at.LAL",
+    "01.05.2016.GSW.at.LAL",
+    "01.08.2016.OKC.at.LAL",
+    "01.12.2016.NOP.at.LAL",
+    "11.15.2015.DET.at.LAL"
+   ],
+   "teams": [
+    "DET",
+    "GSW",
+    "LAL",
+    "NOP",
+    "OKC",
+    "PHX"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "Td8GojYg1FM",
+   "source": "youtube",
+   "key": [
+    24,
+    0,
+    0
+   ],
+   "listed_under": [
+    "01.04.2016.IND.at.MIA",
+    "10.28.2015.IND.at.TOR",
+    "11.29.2015.IND.at.LAL",
+    "12.07.2015.WAS.at.MIA",
+    "12.30.2015.WAS.at.TOR"
+   ],
+   "teams": [
+    "IND",
+    "LAL",
+    "MIA",
+    "TOR",
+    "WAS"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "QIEVYvOfeaM",
+   "source": "youtube",
+   "key": [
+    24,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.04.2016.IND.at.MIA"
+   ],
+   "teams": [
+    "IND",
+    "MIA"
+   ],
+   "meetings": [
+    "01.04.2016.IND.at.MIA",
+    "11.06.2015.MIA.at.IND",
+    "12.11.2015.MIA.at.IND"
+   ],
+   "duration": 6393,
+   "height": 720,
+   "vcodec": "avc1.640020",
+   "format": "ok"
+  },
+  {
+   "video": "_olG7xrPzOg",
+   "source": "youtube",
+   "key": [
+    24,
+    0,
+    2
+   ],
+   "listed_under": [
+    "01.04.2016.IND.at.MIA",
+    "10.28.2015.IND.at.TOR",
+    "11.29.2015.IND.at.LAL"
+   ],
+   "teams": [
+    "IND",
+    "LAL",
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "zTDp8Ffei9o",
+   "source": "youtube",
+   "key": [
+    61,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.09.2016.CHA.at.LAC"
+   ],
+   "teams": [
+    "CHA",
+    "LAC"
+   ],
+   "meetings": [
+    "01.09.2016.CHA.at.LAC",
+    "12.30.2015.LAC.at.CHA"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "AodyvH42Ouk",
+   "source": "youtube",
+   "key": [
+    75,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.10.2016.UTA.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "UTA"
+   ],
+   "meetings": [
+    "01.10.2016.UTA.at.LAL"
+   ],
+   "duration": 10136,
+   "height": 720,
+   "vcodec": "avc1.4D4020",
+   "format": "ok"
+  },
+  {
+   "video": "Rzii5BfDqUk",
+   "source": "youtube",
+   "key": [
+    83,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.12.2016.NOP.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "NOP"
+   ],
+   "meetings": [
+    "01.12.2016.NOP.at.LAL"
+   ],
+   "duration": 17330,
+   "height": 720,
+   "vcodec": "avc1.64001F",
+   "format": "ok"
+  },
+  {
+   "video": "7DT_8xZwDRU",
+   "source": "youtube",
+   "key": [
+    91,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.13.2016.MIA.at.LAC",
+    "01.22.2016.SAS.at.LAL",
+    "12.16.2015.MIL.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "LAL",
+    "MIA",
+    "MIL",
+    "SAS"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "etwvypYApHk",
+   "source": "youtube",
+   "key": [
+    115,
+    0,
+    0
+   ],
+   "listed_under": [
+    "01.18.2016.HOU.at.LAC"
+   ],
+   "teams": [
+    "HOU",
+    "LAC"
+   ],
+   "meetings": [
+    "01.18.2016.HOU.at.LAC",
+    "11.07.2015.HOU.at.LAC",
+    "12.19.2015.LAC.at.HOU"
+   ],
+   "duration": 9082,
+   "height": 480,
+   "vcodec": "avc1.4D401F",
+   "format": "low_res"
+  },
+  {
+   "video": "v5rSHRdq9O8",
+   "source": "youtube",
+   "key": [
+    115,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.18.2016.HOU.at.LAC"
+   ],
+   "teams": [
+    "HOU",
+    "LAC"
+   ],
+   "meetings": [
+    "01.18.2016.HOU.at.LAC",
+    "11.07.2015.HOU.at.LAC",
+    "12.19.2015.LAC.at.HOU"
+   ],
+   "duration": 6051,
+   "height": 720,
+   "vcodec": "avc1.64001F",
+   "format": "ok"
+  },
+  {
+   "video": "rsx4QO8T5sA",
+   "source": "youtube",
+   "key": [
+    126,
+    0,
+    1
+   ],
+   "listed_under": [
+    "01.20.2016.BOS.at.TOR",
+    "11.30.2015.BOS.at.MIA"
+   ],
+   "teams": [
+    "BOS",
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "OnG_h2kj4Wo",
+   "source": "youtube",
+   "key": [
+    126,
+    0,
+    2
+   ],
+   "listed_under": [
+    "01.20.2016.BOS.at.TOR"
+   ],
+   "teams": [
+    "BOS",
+    "TOR"
+   ],
+   "meetings": [
+    "01.20.2016.BOS.at.TOR",
+    "10.30.2015.TOR.at.BOS"
+   ],
+   "duration": 6179,
+   "height": 720,
+   "vcodec": "avc1.640020",
+   "format": "ok"
+  },
+  {
+   "video": "BV12ayhzoEjt",
+   "source": "bilibili",
+   "key": [
+    134,
+    1,
+    0
+   ],
+   "listed_under": [
+    "01.20.2016.SAC.at.LAL",
+    "11.29.2015.IND.at.LAL"
+   ],
+   "teams": [
+    "IND",
+    "LAL",
+    "SAC"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "BV1eZyYzmE4w",
+   "source": "bilibili",
+   "key": [
+    134,
+    1,
+    1
+   ],
+   "listed_under": [
+    "01.20.2016.SAC.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "SAC"
+   ],
+   "meetings": [
+    "01.07.2016.LAL.at.SAC",
+    "01.20.2016.SAC.at.LAL",
+    "10.30.2015.LAL.at.SAC"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "BV12hyhztEXj",
+   "source": "bilibili",
+   "key": [
+    134,
+    1,
+    2
+   ],
+   "listed_under": [
+    "01.20.2016.SAC.at.LAL",
+    "01.22.2016.SAS.at.LAL",
+    "11.20.2015.TOR.at.LAL",
+    "11.29.2015.IND.at.LAL"
+   ],
+   "teams": [
+    "IND",
+    "LAL",
+    "SAC",
+    "SAS",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "BV1CJyezYEZH",
+   "source": "bilibili",
+   "key": [
+    142,
+    1,
+    0
+   ],
+   "listed_under": [
+    "01.22.2016.MIA.at.TOR"
+   ],
+   "teams": [
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [
+    "01.22.2016.MIA.at.TOR",
+    "11.08.2015.TOR.at.MIA",
+    "12.18.2015.TOR.at.MIA"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "BV1CP8Y6CEfB",
+   "source": "bilibili",
+   "key": [
+    142,
+    1,
+    1
+   ],
+   "listed_under": [
+    "01.22.2016.MIA.at.TOR",
+    "01.22.2016.SAS.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "MIA",
+    "SAS",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "BV1mAREBvEYt",
+   "source": "bilibili",
+   "key": [
+    142,
+    1,
+    2
+   ],
+   "listed_under": [
+    "01.22.2016.MIA.at.TOR",
+    "11.25.2015.CLE.at.TOR",
+    "12.03.2015.DEN.at.TOR"
+   ],
+   "teams": [
+    "CLE",
+    "DEN",
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "BV1e9nd6KE8w",
+   "source": "bilibili",
+   "key": [
+    145,
+    1,
+    1
+   ],
+   "listed_under": [
+    "01.22.2016.SAS.at.LAL",
+    "11.20.2015.TOR.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "SAS",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "QXNULYlQ35w",
+   "source": "youtube",
+   "key": [
+    163,
+    0,
+    0
+   ],
+   "listed_under": [
+    "10.28.2015.MIN.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "MIN"
+   ],
+   "meetings": [
+    "10.28.2015.MIN.at.LAL",
+    "12.09.2015.LAL.at.MIN"
+   ],
+   "duration": 2803,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "OXZUVUSUDq8",
+   "source": "youtube",
+   "key": [
+    163,
+    0,
+    1
+   ],
+   "listed_under": [
+    "10.28.2015.MIN.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "MIN"
+   ],
+   "meetings": [
+    "10.28.2015.MIN.at.LAL",
+    "12.09.2015.LAL.at.MIN"
+   ],
+   "duration": 2651,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "YhJDJK7Hlpk",
+   "source": "youtube",
+   "key": [
+    188,
+    0,
+    1
+   ],
+   "listed_under": [
+    "10.31.2015.SAC.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "SAC"
+   ],
+   "meetings": [
+    "10.28.2015.LAC.at.SAC",
+    "10.31.2015.SAC.at.LAC"
+   ],
+   "duration": 4433,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "aBgy1IUrAsc",
+   "source": "youtube",
+   "key": [
+    191,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.01.2015.DAL.at.LAL",
+    "12.15.2015.MIL.at.LAL",
+    "12.17.2015.HOU.at.LAL"
+   ],
+   "teams": [
+    "DAL",
+    "HOU",
+    "LAL",
+    "MIL"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "xVJuWmOmwEA",
+   "source": "youtube",
+   "key": [
+    193,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.01.2015.HOU.at.MIA"
+   ],
+   "teams": [
+    "HOU",
+    "MIA"
+   ],
+   "meetings": [
+    "11.01.2015.HOU.at.MIA"
+   ],
+   "duration": 2974,
+   "height": 720,
+   "vcodec": "avc1.64001F",
+   "format": "ok"
+  },
+  {
+   "video": "BV1hfybzhEbt",
+   "source": "bilibili",
+   "key": [
+    206,
+    1,
+    0
+   ],
+   "listed_under": [
+    "11.03.2015.DEN.at.LAL",
+    "11.29.2015.IND.at.LAL"
+   ],
+   "teams": [
+    "DEN",
+    "IND",
+    "LAL"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "fZw61AhNvL8",
+   "source": "youtube",
+   "key": [
+    251,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.09.2015.MEM.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "MEM"
+   ],
+   "meetings": [
+    "11.09.2015.MEM.at.LAC"
+   ],
+   "duration": 2472,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "Rjhf4b5C3Bg",
+   "source": "youtube",
+   "key": [
+    251,
+    0,
+    1
+   ],
+   "listed_under": [
+    "11.09.2015.MEM.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "MEM"
+   ],
+   "meetings": [
+    "11.09.2015.MEM.at.LAC"
+   ],
+   "duration": 4484,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "BV1Rjsz6wEb9",
+   "source": "bilibili",
+   "key": [
+    259,
+    1,
+    0
+   ],
+   "listed_under": [
+    "11.10.2015.LAL.at.MIA",
+    "11.20.2015.TOR.at.LAL"
+   ],
+   "teams": [
+    "LAL",
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "teams_ambiguous"
+  },
+  {
+   "video": "BV1kmnN6MEFA",
+   "source": "bilibili",
+   "key": [
+    259,
+    1,
+    1
+   ],
+   "listed_under": [
+    "11.10.2015.LAL.at.MIA"
+   ],
+   "teams": [
+    "LAL",
+    "MIA"
+   ],
+   "meetings": [
+    "11.10.2015.LAL.at.MIA"
+   ],
+   "duration": 3805.321,
+   "height": 720,
+   "vcodec": "av01.0.08M.08.0.110.01.01.01.0",
+   "format": "not_avc1"
+  },
+  {
+   "video": "_mvhhHNNbcs",
+   "source": "youtube",
+   "key": [
+    260,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.10.2015.NYK.at.TOR"
+   ],
+   "teams": [
+    "NYK",
+    "TOR"
+   ],
+   "meetings": [
+    "11.10.2015.NYK.at.TOR"
+   ],
+   "duration": 6460,
+   "height": 720,
+   "vcodec": "avc1.64001F",
+   "format": "ok"
+  },
+  {
+   "video": "BV1Zksv6oEGL",
+   "source": "bilibili",
+   "key": [
+    276,
+    1,
+    0
+   ],
+   "listed_under": [
+    "11.12.2015.UTA.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "UTA"
+   ],
+   "meetings": [
+    "01.09.2016.MIA.at.UTA",
+    "11.12.2015.UTA.at.MIA"
+   ],
+   "duration": 3952.81,
+   "height": 720,
+   "vcodec": "hvc1.1.6.L120.90",
+   "format": "not_avc1"
+  },
+  {
+   "video": "BV1NMss6GEVy",
+   "source": "bilibili",
+   "key": [
+    276,
+    1,
+    1
+   ],
+   "listed_under": [
+    "11.12.2015.UTA.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "UTA"
+   ],
+   "meetings": [
+    "01.09.2016.MIA.at.UTA",
+    "11.12.2015.UTA.at.MIA"
+   ],
+   "duration": 2668.949,
+   "height": 720,
+   "vcodec": "avc1.640028",
+   "format": "ok"
+  },
+  {
+   "video": "bCh-r-zP8eo",
+   "source": "youtube",
+   "key": [
+    284,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.13.2015.NOP.at.TOR"
+   ],
+   "teams": [
+    "NOP",
+    "TOR"
+   ],
+   "meetings": [
+    "11.13.2015.NOP.at.TOR"
+   ],
+   "duration": 6483,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "BV1fS4h6WE1u",
+   "source": "bilibili",
+   "key": [
+    292,
+    1,
+    0
+   ],
+   "listed_under": [
+    "11.14.2015.DET.at.LAC"
+   ],
+   "teams": [
+    "DET",
+    "LAC"
+   ],
+   "meetings": [
+    "11.14.2015.DET.at.LAC",
+    "12.14.2015.LAC.at.DET"
+   ],
+   "duration": 4191.722,
+   "height": 720,
+   "vcodec": "av01.0.08M.08.0.110.01.01.01.0",
+   "format": "not_avc1"
+  },
+  {
+   "video": "DYm2F_JoVRg",
+   "source": "youtube",
+   "key": [
+    296,
+    0,
+    1
+   ],
+   "listed_under": [
+    "11.15.2015.DET.at.LAL"
+   ],
+   "teams": [
+    "DET",
+    "LAL"
+   ],
+   "meetings": [
+    "11.15.2015.DET.at.LAL",
+    "12.06.2015.LAL.at.DET"
+   ],
+   "duration": 2799,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "Cn0H30KHvUY",
+   "source": "youtube",
+   "key": [
+    313,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.17.2015.MIN.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "MIN"
+   ],
+   "meetings": [
+    "11.05.2015.MIA.at.MIN",
+    "11.17.2015.MIN.at.MIA"
+   ],
+   "duration": 7152,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "BVSGOK5Dgmk",
+   "source": "youtube",
+   "key": [
+    313,
+    0,
+    1
+   ],
+   "listed_under": [
+    "11.17.2015.MIN.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "MIN"
+   ],
+   "meetings": [
+    "11.05.2015.MIA.at.MIN",
+    "11.17.2015.MIN.at.MIA"
+   ],
+   "duration": 6460,
+   "height": 720,
+   "vcodec": "avc1.64001F",
+   "format": "ok"
+  },
+  {
+   "video": "uxUTbEFu840",
+   "source": "youtube",
+   "key": [
+    325,
+    0,
+    1
+   ],
+   "listed_under": [
+    "11.19.2015.GSW.at.LAC"
+   ],
+   "teams": [
+    "GSW",
+    "LAC"
+   ],
+   "meetings": [
+    "11.04.2015.LAC.at.GSW",
+    "11.19.2015.GSW.at.LAC"
+   ],
+   "duration": 2779,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "5m_ztq_lhHI",
+   "source": "youtube",
+   "key": [
+    351,
+    0,
+    1
+   ],
+   "listed_under": [
+    "11.22.2015.TOR.at.LAC"
+   ],
+   "teams": [
+    "LAC",
+    "TOR"
+   ],
+   "meetings": [
+    "11.22.2015.TOR.at.LAC"
+   ],
+   "duration": 8227,
+   "height": 720,
+   "vcodec": "avc1.640020",
+   "format": "ok"
+  },
+  {
+   "video": "Dv7S1xyo8DE",
+   "source": "youtube",
+   "key": [
+    353,
+    0,
+    0
+   ],
+   "listed_under": [
+    "11.23.2015.NYK.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "NYK"
+   ],
+   "meetings": [
+    "01.06.2016.NYK.at.MIA",
+    "11.23.2015.NYK.at.MIA",
+    "11.27.2015.MIA.at.NYK"
+   ],
+   "duration": 6824,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "AGccQrw9TeU",
+   "source": "youtube",
+   "key": [
+    424,
+    0,
+    1
+   ],
+   "listed_under": [
+    "12.03.2015.DEN.at.TOR"
+   ],
+   "teams": [
+    "DEN",
+    "TOR"
+   ],
+   "meetings": [
+    "12.03.2015.DEN.at.TOR"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "BV1H4yezZENU",
+   "source": "bilibili",
+   "key": [
+    424,
+    1,
+    0
+   ],
+   "listed_under": [
+    "12.03.2015.DEN.at.TOR"
+   ],
+   "teams": [
+    "DEN",
+    "TOR"
+   ],
+   "meetings": [
+    "12.03.2015.DEN.at.TOR"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "xCZsTr04VR8",
+   "source": "youtube",
+   "key": [
+    519,
+    0,
+    0
+   ],
+   "listed_under": [
+    "12.17.2015.HOU.at.LAL"
+   ],
+   "teams": [
+    "HOU",
+    "LAL"
+   ],
+   "meetings": [
+    "12.12.2015.LAL.at.HOU",
+    "12.17.2015.HOU.at.LAL"
+   ],
+   "duration": null,
+   "height": null,
+   "vcodec": null,
+   "format": "probe_error"
+  },
+  {
+   "video": "LV69VHuMNaA",
+   "source": "youtube",
+   "key": [
+    533,
+    0,
+    1
+   ],
+   "listed_under": [
+    "12.18.2015.TOR.at.MIA"
+   ],
+   "teams": [
+    "MIA",
+    "TOR"
+   ],
+   "meetings": [
+    "01.22.2016.MIA.at.TOR",
+    "11.08.2015.TOR.at.MIA",
+    "12.18.2015.TOR.at.MIA"
+   ],
+   "duration": 5109,
+   "height": 720,
+   "vcodec": "avc1.4D401F",
+   "format": "ok"
+  },
+  {
+   "video": "5ehjglPdY2g",
+   "source": "youtube",
+   "key": [
+    595,
+    0,
+    0
+   ],
+   "listed_under": [
+    "12.28.2015.BKN.at.MIA"
+   ],
+   "teams": [
+    "BKN",
+    "MIA"
+   ],
+   "meetings": [
+    "12.16.2015.MIA.at.BKN",
+    "12.28.2015.BKN.at.MIA"
+   ],
+   "duration": 6364,
+   "height": 720,
+   "vcodec": "avc1.640020",
+   "format": "ok"
+  }
+ ],
+ "left_out": {
+  "s1_video": 29,
+  "refused": 8,
+  "condensed": 1,
+  "s1_or_non_arena_game": 4
+ },
+ "sha256": "0235fb9d086cc552072b0d130c1cb7396f5506f37ee3e0893093320ff570ded3"
+}
