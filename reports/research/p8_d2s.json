@@ -1,0 +1,217 @@
+{
+ "what": "P8 D2-S: the stored-file bound replacing D2's build run (docs/research/P8_d2_falsifier.md section 8); report only",
+ "git": {
+  "head": "39fa46c66e121a65754c84c4f26dad4b10898832",
+  "tools_clean": true
+ },
+ "pilot_windows": 31,
+ "pilot_windows_with_sampled_c1": 31,
+ "undetermined_in_pilot": [],
+ "frames": 233,
+ "frames_without_sidecar_H": 0,
+ "sampled": {
+  "union": 50,
+  "union_unmasked": 58,
+  "teacher_alone": 92,
+  "r23_post": 0,
+  "floor": 7,
+  "union_beyond_post": 50,
+  "union_beyond_floor": 47,
+  "misses": 309
+ },
+ "kept_share_of_teacher_reaches": 0.5434782608695652,
+ "by_subclass_scaled": {
+  "C1a_other": {
+   "n": 399.326,
+   "union": 109.617,
+   "teacher_alone": 195.266
+  },
+  "C1a_own": {
+   "n": 27.345,
+   "union": 4.636,
+   "teacher_alone": 4.636
+  },
+  "C1b": {
+   "n": 28.1,
+   "union": 0.0,
+   "teacher_alone": 0.0
+  },
+  "C1c": {
+   "n": 509.23,
+   "union": 63.242,
+   "teacher_alone": 166.763
+  }
+ },
+ "bound": {
+  "gsw_cha_2016": {
+   "windows": 14,
+   "in_frame": 5287,
+   "union": {
+    "U": -0.009131515354326021,
+    "interval": [
+     -0.014349263048994606,
+     -0.0038644955390630146
+    ]
+   },
+   "union_unmasked": {
+    "U": -0.009131515354326021,
+    "interval": [
+     -0.014349263048994606,
+     -0.0038644955390630146
+    ]
+   },
+   "teacher_alone": {
+    "U": -0.014940268524531813,
+    "interval": [
+     -0.021626929441210765,
+     -0.008640311708359312
+    ]
+   },
+   "r23_post": {
+    "U": -0.0,
+    "interval": [
+     -0.0,
+     0.0
+    ]
+   },
+   "floor": {
+    "U": -0.0017435562357067938,
+    "interval": [
+     -0.0032581606224620563,
+     -0.0003735924916192041
+    ]
+   },
+   "union_beyond_post": {
+    "U": -0.009131515354326021,
+    "interval": [
+     -0.014349263048994606,
+     -0.0038644955390630146
+    ]
+   },
+   "union_beyond_floor": {
+    "U": -0.00761149196935087,
+    "interval": [
+     -0.01276105385729767,
+     -0.002915500315873024
+    ]
+   }
+  },
+  "gsw_bkn_2015": {
+   "windows": 17,
+   "in_frame": 10369,
+   "union": {
+    "U": -0.012461780351644369,
+    "interval": [
+     -0.01961348783746743,
+     -0.008236182199361347
+    ]
+   },
+   "union_unmasked": {
+    "U": -0.01530207825414692,
+    "interval": [
+     -0.023044263140292218,
+     -0.010749141373427855
+    ]
+   },
+   "teacher_alone": {
+    "U": -0.027743905294778087,
+    "interval": [
+     -0.03499056376135003,
+     -0.01879095850333462
+    ]
+   },
+   "r23_post": {
+    "U": -0.0,
+    "interval": [
+     -0.0,
+     0.0
+    ]
+   },
+   "floor": {
+    "U": -0.0008755252848222277,
+    "interval": [
+     -0.002259571679746218,
+     0.0
+    ]
+   },
+   "union_beyond_post": {
+    "U": -0.012461780351644369,
+    "interval": [
+     -0.01961348783746743,
+     -0.008236182199361347
+    ]
+   },
+   "union_beyond_floor": {
+    "U": -0.012461780351644369,
+    "interval": [
+     -0.01961348783746743,
+     -0.008236182199361347
+    ]
+   }
+  },
+  "pooled": {
+   "windows": 31,
+   "in_frame": 15656,
+   "union": {
+    "U": -0.011337156498755887,
+    "interval": [
+     -0.015595769302367593,
+     -0.007979923795594254
+    ]
+   },
+   "union_unmasked": {
+    "U": -0.013218291459860188,
+    "interval": [
+     -0.017621468310027928,
+     -0.009630908125907575
+    ]
+   },
+   "teacher_alone": {
+    "U": -0.023420142673144715,
+    "interval": [
+     -0.029369010947214662,
+     -0.016472884354959843
+    ]
+   },
+   "r23_post": {
+    "U": -0.0,
+    "interval": [
+     -0.0,
+     0.0
+    ]
+   },
+   "floor": {
+    "U": -0.0011686576070837694,
+    "interval": [
+     -0.0021931897928050637,
+     -0.0003959456396046151
+    ]
+   },
+   "union_beyond_post": {
+    "U": -0.011337156498755887,
+    "interval": [
+     -0.015595769302367593,
+     -0.007979923795594254
+    ]
+   },
+   "union_beyond_floor": {
+    "U": -0.010823847630822593,
+    "interval": [
+     -0.015107497520748378,
+     -0.007526717099694762
+    ]
+   }
+  }
+ },
+ "rule": {
+  "cha": -0.009131515354326021,
+  "bkn": -0.012461780351644369,
+  "pooled": -0.011337156498755887,
+  "gate": {
+   "game": -0.01,
+   "pooled": -0.02
+  },
+  "fails_gate": true,
+  "reading": "the presence route alone, at inference, does not clear D183's gate: D2 is answered from stored files, no build is run, E1b stays stopped under D183, and the detection line has no lever left from this teacher"
+ }
+}

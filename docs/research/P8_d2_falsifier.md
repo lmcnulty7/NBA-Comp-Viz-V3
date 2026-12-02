@@ -106,3 +106,114 @@ The rule reads the missed row's paired change Δ (union minus r23), per game and
 It does not train, does not change the production build, and does not use hou_cle_2016 or gsw_sac_2015. It is not a
 build candidate: running the teacher at inference would multiply the build's detector time, which is not proposed.
 Only E1b's pilot follows from a pass.
+
+## 8. D2-S: the stored-file bound that replaces the build run (2026-12-01; the lead's decision after the design review; registered before the tool ran)
+
+**Why it replaces sections 3 to 6.** The design review judged D2 "not worth running as designed", and the lead
+accepted that. Stored files already bound D2. Under D2's merge rule (r23 has priority at IoU 0.5), the union keeps
+only part of the teacher's reaches, and the tracker can only lose finds: there is no gap interpolation, and BoT-SORT
+emits a new track only from its second frame. So no build, lock, video read or new disk use is spent. Sections 3 to 6
+stand as the record of the reviewed design and are not run.
+
+**Disclosure.** The reviewer's preview numbers were known when this rule was written. They are the per-frame union
+reach on D209's 31 pilot windows, before the tracker, the referee mask and foot_stab: cha 48 of 5,287 (-0.0091), bkn
+-0.0153, pooled -0.0132. The rule below was written knowing them, so its outcome is not a surprise if they reproduce.
+Its job is to state the answer under a fixed, checked computation, not to discover it.
+
+**8.1 Inputs.**
+- Stage 1's inputs.json and teacher.json (the reference root's c1reach/), restricted to D209's 31 pilot windows. The
+  windows are computed by tools.p8_nmsarm_stage1's own split of D202's scorable windows and checked equal to D209's
+  pilot record.
+- r23's stored sidecars (builds/r23/<window>_frames.json) supply the per-frame H.
+- r23's referee boxes come from tools.p8_c1reach_s2.referees_for (13.8).
+- Posefoot stage A left 5 windows undetermined (fewer than 10 eligible frames, 0 misaligned; D210). The record names
+  which of them fall in the pilot set. They are kept, because stage 1's R1 checked r23's capture on every sampled
+  frame (0 of 775 failed), which is a direct check of those frames.
+- Only cha and bkn are read; the code refuses every other name before any file is read.
+
+**8.2 The union, per sampled frame.**
+- Teacher boxes at 0.1471 or more.
+- The court filter uses r23's own per-frame H from its sidecar, not H_truth: a box is kept when its bottom centre,
+  through that H, lies inside the court lines plus 3 ft (10.8). A frame without an accepted sidecar H gets no
+  teacher boxes.
+- The referee mask: teacher boxes overlapping an r23 referee box at IoU 0.5 or more are dropped. The masked union is
+  the headline.
+- The merge: a teacher box joins only where no r23 box (r23_post) overlaps it at IoU 0.5 or more. The union is
+  r23_post plus those boxes.
+- Reach: a C1 miss is reached when its player gets a union box one to one at 2.5 ft over all ten players, with feet
+  through H_truth as stage 1 measured them (tools.p8_c1reach.matched).
+
+**8.3 Scale and the rule's number.**
+- Per window, the sampled counts are scaled to the window's full C1 count, as D216 did (tools.p8_c1reach.scaled's
+  k).
+- U_g = -(scaled union-reached C1 misses) / (D202's in-frame players on the game's pilot windows), per game and
+  pooled.
+- This is at full transfer: every reached miss counts as one fewer miss at build level, with no E1 fraction. It is the
+  raw per-frame reach, the most generous reading of the union.
+- A window-cluster interval (2,000 resamples, seed 0) is reported, but the rule reads the points.
+
+**8.4 The rule.**
+- If U on cha is above -0.010, or U pooled is above -0.020 (D183's gate, on the point estimates), then:
+  (Corrected 2026-12-01 after the ml-review: D183's game clause covers every game, so bkn above -0.010 also fails
+  the gate. The code checks it as of 39fa46c6.)
+  - D2 is answered from stored files, and no build is run;
+  - E1b stays stopped under D183;
+  - the detection line has no lever left from this teacher;
+  - the reading is "the presence route alone, at inference, does not clear D183's gate". It is not a ceiling on a
+    student, since a student replaces boxes and moves placement, which this union does not.
+- Otherwise, if both points clear the gate: D2 is not answered from stored files. The lead decides whether any build
+  run follows, under a reviewed design. Nothing follows automatically.
+- Any failed clause of section 5's licence (the gate, the intervals, net error, ghosts) means no pilot.
+
+**8.5 Reported beside, never as the rule:**
+- the unmasked union;
+- the teacher alone (court-filtered and masked, without r23);
+- r23_post alone and r23's floor (r23_post plus r23_low at 0.25);
+- the union's reach beyond r23_post and beyond the floor;
+- the reach by subclass (C1a_other, C1c, C1b, C1a_own);
+- the share of the teacher's reaches the merge keeps.
+
+**8.6 Cost and record.** Stored files only, on the system python with no lock, in seconds. Tool
+tools/p8_d2s.py, tests tests/test_p8_d2s.py, record reports/research/p8_d2s.json.
+
+**8.7 Result (2026-12-01; tool at d9416776; record reports/research/p8_d2s.json, rerun at 39fa46c6 after the ml-review
+with the bkn clause, changing only its rule block and git head).**
+- Scope: this is a bound on the C1 presence reach only. It covers C1 misses, feet through H_truth, and no foot_stab.
+- The run: stored files only, on the system python with no lock, in about 1 s.
+  - The pilot windows reproduce D209's pilot record: 31 windows, 14 on cha and 17 on bkn, all with sampled C1 misses.
+  - 233 sampled frames and 309 sampled C1 misses.
+  - Every frame had an accepted sidecar H.
+  - None of posefoot's 5 undetermined windows is in the pilot set.
+  - Only cha and bkn were read.
+- **The rule (8.4), on the masked union's points:**
+  - U on cha is -0.0091 against -0.010. U on bkn is -0.0125, which passes the game clause. U pooled is -0.0113
+    against -0.020.
+  - cha fails by 0.0009, and its interval [-0.0144, -0.0039] spans the gate.
+  - The gate fails, so the reading is **"the presence route alone, at inference, does not clear D183's gate"**. D2 is
+    answered from stored files: no build is run, E1b stays stopped under D183, and the detection line has no lever
+    left from this teacher.
+  - This is not a ceiling on a student.
+
+| U at full transfer | gsw_cha_2016 | gsw_bkn_2015 | pooled |
+|---|---|---|---|
+| union, referee-masked (the rule) | -0.0091 [-0.0144, -0.0039] | -0.0125 [-0.0196, -0.0082] | -0.0113 [-0.0156, -0.0080] |
+| union, unmasked | -0.0091 | -0.0153 | -0.0132 |
+| teacher alone (court-filtered, masked) | -0.0149 | -0.0277 | -0.0234 |
+| union beyond r23's floor | -0.0076 | -0.0125 | -0.0108 |
+| r23_post alone / floor | 0.0 / -0.0017 | 0.0 / -0.0009 | 0.0 / -0.0012 |
+| in-frame players (D202, pilot windows) | 5,287 | 10,369 | 15,656 |
+
+- The unmasked union reproduces the reviewer's preview: -0.0091, -0.0153 and -0.0132.
+- cha's interval reaches -0.0144, past -0.010. The rule reads the points, as registered. Section 5's licence would also
+  have needed each game's interval upper end below -0.005, and cha's is -0.0039. Either way there is no pilot.
+- The merge keeps 0.54 of the teacher's sampled reaches (50 of 92).
+- By subclass (scaled over the pilot windows): union against teacher alone is:
+  - C1a_other: 109.6 against 195.3 of 399.3;
+  - C1c: 63.2 against 166.8 of 509.2;
+  - C1a_own: 4.6 against 4.6 of 27.3;
+  - C1b: 0 of 28.1.
+- Post hoc, not ruled (corrected 2026-12-01 after the ml-review): every reach the union loses against the teacher alone
+  is a merge drop, where an r23 box overlaps the teacher's box at IoU 0.5 or more.
+  - Sampled, that is 42 of 92, split 21 in C1a_other and 21 in C1c.
+  - Scaled, C1c loses more (103.5) than C1a_other (85.6). The earlier wording said the loss was mostly C1a_other,
+    and that was wrong.
