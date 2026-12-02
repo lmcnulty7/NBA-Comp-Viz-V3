@@ -28,10 +28,16 @@ import sys
 from pathlib import Path
 
 from tools.p8_common import REPO, main_checkout
+from tools.research_testset import LEVEL1_CHANGING
 
 P8_NO_GAMES = True
 WHO = "tools.p8_level1_manifest"
 LEDGER_REL = "reports/research/scoring_ledger.json"      # score_once's ledger: changed by the run itself
+MANIFEST_REL = "reports/research/p8_level1_manifest.json"
+# Tracked files that may change between the manifest's commit and the run: the test set (the key is written after the
+# manifest) and the ledger (research_testset.LEVEL1_CHANGING), the manifest itself and docs/. Every other tracked file is pinned (code, registries such as
+# data/harvest/games.json, reports/research/p8_registry.json, sportvu/splits.json, reports/r23_verification.json).
+CODE_ALLOW = (*LEVEL1_CHANGING, MANIFEST_REL, "docs/")
 COMPARED = ("code", "models", "constants", "libraries", "machine", "pbp_sha256")
 IDENTITY_RECORDS = ("reports/research/p8_level1_identity.json", "reports/research/p8_level1_identity_candidates.json")
 REPO_MODELS = ("models/player_detector.pt", "models/court_grid_snapped.pt", "models/thresholds.json")
@@ -58,13 +64,25 @@ def tree_problems(ignore=(LEDGER_REL,)) -> list:
     return [ln for ln in lines if ln[3:].strip() not in ignore]
 
 
+def allowed(path: str, allow=CODE_ALLOW) -> bool:
+    return any(path == a or (a.endswith("/") and path.startswith(a)) for a in allow)
+
+
 def code_section() -> dict:
-    """The git blob of every tracked .py outside tests/ (with a clean tree, the code that runs)."""
-    rows = [ln.split(None, 3) for ln in git("ls-files", "-s", "--", "*.py").splitlines()]
-    blobs = {r[3]: r[1] for r in rows if not r[3].startswith("tests/")}
-    return {"py_blobs_sha256": hashlib.sha256(json.dumps(blobs, sort_keys=True).encode()).hexdigest(),
-            "files": len(blobs), "orchestrator_blob": blobs.get("tools/p8_level1_orch.py"),
+    """The git blob of every tracked file but CODE_ALLOW (with a clean tree, what runs and what it reads)."""
+    rows = [ln.split(None, 3) for ln in git("ls-files", "-s").splitlines()]
+    blobs = {r[3]: r[1] for r in rows if not allowed(r[3])}
+    return {"tracked_sha256": hashlib.sha256(json.dumps(blobs, sort_keys=True).encode()).hexdigest(),
+            "files": len(blobs), "allowlist": list(CODE_ALLOW), "orchestrator_blob": blobs.get("tools/p8_level1_orch.py"),
             "decision_blob": blobs.get("tools/p8_level1_decide.py"), "layouts_blob": blobs.get("tools/p8_level1_layouts.py")}
+
+
+def descends_from(commit: str) -> bool:
+    """HEAD is the manifest's commit or descends from it."""
+    if not commit:
+        return False
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=REPO, capture_output=True)
+    return r.returncode == 0
 
 
 def models_section() -> dict:
@@ -100,6 +118,9 @@ def constants_section() -> dict:
             "stages": {"T_CAP_S": O.T_CAP_S, "BUILD_CAP_S": O.BUILD_CAP_S, "LABEL_FAIL_MAX": O.LABEL_FAIL_MAX,
                        "RETRIES": O.RETRIES, "STEPS_T": list(O.STEPS_T), "STEPS_B": list(O.STEPS_B)},
             "device": {"set": O.ENV_SET, "unset": list(O.ENV_UNSET)},
+            "rss_stop_mb": O.RSS_STOP_MB,
+            "rehearsal": {"tolerances": O.REHEARSAL_TOL, "coverage_min": O.REHEARSAL_COVERAGE_MIN},
+            "development_range": O.dev_range(),
             "scorer_pin_sha256": scorer_pin_sha256()}
 
 
@@ -180,11 +201,15 @@ def data_section(the_set: dict, sealed_root: Path) -> dict:
 def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = False, data_root=None) -> dict:
     """the_set: {"games": [...], "arena_homes": {...}, "archive_git_blob_sha1": {...}} (the lead's input at sealing).
     -> the manifest. Refused on a dirty tree."""
+    from tools import p8_level1_orch as O
     bad = tree_problems()
     if bad:
         raise SystemExit(f"{WHO}: the tree is not clean ({bad[:3]})")
+    if O.RULING_X1 is None or O.RULING_X2 is None or not O.dev_range():
+        raise SystemExit(f"{WHO}: the rulings X1 and X2 and the development range must be set before the manifest")
     man = {"version": 1, "design": "docs/research/P8_level1_seal.md v4 section 7; PLAN.md D229",
            "ledger_name": "level1_s1", "built_at_commit": git("rev-parse", "HEAD").strip(),
+           "rulings": {"X1": O.RULING_X1, "X2": O.RULING_X2},
            "set": {"games": sorted(the_set["games"]), "arena_homes": the_set["arena_homes"],
                    "archive_git_blob_sha1": the_set.get("archive_git_blob_sha1"),
                    "identity_records_sha256": {r: sha256_file(REPO / r) for r in IDENTITY_RECORDS

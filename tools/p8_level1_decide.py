@@ -11,6 +11,11 @@ and nothing is read.
 - Outcome cells (section 4 C): per criterion pass, fail or inconclusive on the interval; per arena pass, fail,
   inconclusive or not measured; "mixed" when the pooled verdict passes but an in-use game's own rows fail; overall
   "Level 1 met on S1" only if every arena is measured and passes.
+- Intervals for the cells are unrounded (l1_intervals); rounded values are for display only. The arena verdict uses
+  the pooled resamples (POOL_BOOT_N, POOL_SEED, the pinned picks); a game's own cells use the pinned scorer's window
+  bootstrap (tools.p8_scorecard.boot_windows: BOOT_N 1,000, BOOT_SEED 0, windows with observations), as section 4 C
+  says per-game rows keep the scorer's own intervals. The scorer has no coverage interval; a game's coverage interval
+  uses the same scorer-style resampling over windows with live wide seconds.
 """
 
 from __future__ import annotations
@@ -50,9 +55,67 @@ def split_rows(r: dict) -> tuple:
     return l1, shown, hidden
 
 
+def _pct_iv(vals: list):
+    return [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))] if vals else None
+
+
+def _l1_stats(wins: list) -> dict:
+    errs = [m[0] for w in wins for m in (w.get("matched") or {}).values()]
+    den = sum(w["cov_live"] for w in wins)
+    return {"position_p50_ft": float(np.percentile(errs, 50)) if errs else None,
+            "position_p90_ft": float(np.percentile(errs, 90)) if errs else None,
+            "coverage": sum(w["cov_acc"] for w in wins) / den if den else None}
+
+
+def l1_intervals(wins: list, method: str = "pooled") -> dict:
+    """Unrounded 95 percent intervals of the Level 1 rows. "pooled": the pinned picks (p8_resetfix.resample_picks,
+    POOL_BOOT_N, POOL_SEED) over every window, so rounding them to 5 places gives unit_rows' intervals. "scorer": the
+    pinned scorer's boot_windows draws (its BOOT_N and BOOT_SEED, a fresh generator per row, over the windows with
+    observations of that row)."""
+    out = {k: None for k in LEVEL1_ROWS}
+    if method == "pooled":
+        from tools.p8_resetfix import resample_picks
+        if len(wins) < 2:
+            return out
+        acc = {k: [] for k in LEVEL1_ROWS}
+        for pk in resample_picks(len(wins), POOL_BOOT_N, POOL_SEED):
+            st = _l1_stats([wins[i] for i in pk])
+            for k, v in st.items():
+                if v is not None:
+                    acc[k].append(v)
+        return {k: _pct_iv(v) for k, v in acc.items()}
+    from tools.p8_scorecard import BOOT_N, BOOT_SEED
+    keep = {"position_p50_ft": lambda w: bool(w.get("matched")), "position_p90_ft": lambda w: bool(w.get("matched")),
+            "coverage": lambda w: w["cov_live"] > 0}
+    for k in LEVEL1_ROWS:
+        groups = [w for w in wins if keep[k](w)]
+        if len(groups) < 2:
+            continue
+        rng = np.random.default_rng(BOOT_SEED)
+        vals = []
+        for _ in range(BOOT_N):
+            pick = rng.choice(len(groups), size=len(groups), replace=True)
+            v = _l1_stats([groups[i] for i in pick])[k]
+            if v is not None:
+                vals.append(v)
+        out[k] = _pct_iv(vals)
+    return out
+
+
+def display_rows(wins: list, method: str = "pooled") -> dict:
+    """The Level 1 rows shown: the pinned point values with the intervals of the method, rounded for display only
+    (5 places as unit_rows rounds, 3 as the scorer rounds)."""
+    pt = _l1_stats(wins)
+    iv = l1_intervals(wins, method)
+    nd = 5 if method == "pooled" else 3
+    return {k: {"value": pt[k], "interval": [round(x, nd) for x in iv[k]] if iv[k] else None,
+                "method": method} for k in LEVEL1_ROWS}
+
+
 def cell(name: str, row: dict) -> str:
     """Section 4 C: pass if the interval's far end is on the right side of the threshold, fail if its near end is on
-    the wrong side, else inconclusive. p50 and p90: upper end at or under; coverage: lower end at or over."""
+    the wrong side, else inconclusive. p50 and p90: upper end at or under; coverage: lower end at or over. Pass the
+    unrounded interval (l1_intervals); a rounded one is for display."""
     kind, t = THRESHOLDS[name]
     iv = row.get("interval")
     if not iv or iv[0] is None or iv[1] is None:
@@ -65,6 +128,12 @@ def cell(name: str, row: dict) -> str:
 
 def criteria(l1: dict) -> dict:
     return {k: cell(k, l1[k]) for k in LEVEL1_ROWS}
+
+
+def cells_of(wins: list, method: str = "pooled") -> dict:
+    """The cells on unrounded intervals."""
+    iv = l1_intervals(wins, method)
+    return {k: cell(k, {"interval": iv[k]}) for k in LEVEL1_ROWS}
 
 
 def combine(cells: dict) -> str:
@@ -83,12 +152,13 @@ def arena_verdict(in_use_games: dict) -> dict:
     pooled = [w for g in sorted(in_use_games) for w in in_use_games[g]]
     r = rows(pooled)
     l1, shown, hidden = split_rows(r)
-    cells = criteria(l1)
+    cells = cells_of(pooled, "pooled")
     verdict = combine(cells)
     per_game = {}
     for g in sorted(in_use_games):
-        gl1, gshown, _ = split_rows(rows(in_use_games[g]))
-        per_game[g] = {"level1": gl1, "printed_level2": gshown, "cells": criteria(gl1)}
+        _, gshown, _ = split_rows(rows(in_use_games[g]))
+        per_game[g] = {"level1": display_rows(in_use_games[g], "scorer"), "printed_level2": gshown,
+                       "cells": cells_of(in_use_games[g], "scorer")}
     mixed = verdict == "pass" and any(combine(v["cells"]) == "fail" for v in per_game.values())
     return {"verdict": verdict, "mixed": mixed, "cells": cells, "level1": l1, "printed_level2": shown,
             "hidden_level2": hidden, "games": sorted(in_use_games), "per_game": per_game,

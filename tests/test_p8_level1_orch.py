@@ -1,12 +1,14 @@
 """Tests of the Level 1 build (PLAN.md D229; docs/research/P8_level1_seal.md v4 sections 4, 6 and 7): the sealed key,
-its data root and pin check, the scorer-scoped guard lift, resume_once, the 12-layout path, the decision code, the
-orchestrator (with a fake pipeline) and the manifest. Every test uses temporary test sets, ledgers and files; no S1 or
+its data root and pin check, the guard lift (committed key only), preflight, resume_once and the ledger's chain and
+release records, the 12-layout path, the decision code, the orchestrator (with a fake pipeline and the real
+pipeline's pure parts) and the manifest. Every test uses temporary test sets, ledgers and files; no S1 or
 admitted-game video, play-by-play or SportVU file is opened, and no hou_cle_2016 file is read."""
 
 import ast
 import hashlib
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 
@@ -24,42 +26,48 @@ FAKE_GAMES = ["11.01.2015.QAA.at.QXA", "11.02.2015.QAB.at.QXA", "11.03.2015.QAC.
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-def win(err=1.0, n=5, in_frame=10, cov=(9, 10), missed=0):
-    """A window_stats-like record: n matched players at error err, the counts every row reads."""
+def win(err=1.0, n=5, in_frame=10, cov=(9, 10), missed=0, errs=None):
+    """A window_stats-like record: n matched players at error err (or the errors errs), the counts every row reads."""
+    errs = errs if errs is not None else [err] * n
     return {"missed": missed, "far": 0, "in_frame": in_frame, "nr_ghosts": 0, "nr_boxes": 10, "unmatched_1to1": 0,
             "cov_acc": cov[0], "cov_live": cov[1], "duplicates": 0, "team": {"n": 0, "majority": 0},
-            "matched": {f"p{i}": [err, 0.0, "near"] for i in range(n)}}
+            "matched": {f"p{i}": [e, 0.0, "near"] for i, e in enumerate(errs)}}
 
 
 def extra(i=0):
     return {"window": f"w{i}", "truth_frames": 10, "testable": 5, "live_s": 20.0, "live_wide_s": 10.0}
 
 
-def make_key(games=FAKE_GAMES, homes=FAKE_HOMES, manifest="m" * 64):
+def make_key(games=FAKE_GAMES, homes=FAKE_HOMES, manifest="m" * 64, identity="d85_selection"):
     tags = {g: f"lv1t{i}" for i, g in enumerate(sorted(games))}
-    src = {"games": sorted(games), "tags": tags, "arena_homes": homes, "manifest_sha256": manifest,
-           "video_ids": {g: f"vid{i}" for i, g in enumerate(sorted(games))},
-           "games_meta": {t: {"sportvu": g, "video_id": f"vid{i}", "identity": "confirmed"}
-                          for i, (g, t) in enumerate(sorted(tags.items()))}}
-    return src
+    return {"games": sorted(games), "tags": tags, "arena_homes": homes, "manifest_sha256": manifest,
+            "video_ids": {g: f"vid{i}" for i, g in enumerate(sorted(games))},
+            "games_meta": {t: {"sportvu": g, "video_id": f"vid{i}", "identity": identity}
+                           for i, (g, t) in enumerate(sorted(tags.items()))}}
 
 
 class FakePipe:
-    """Scripted stage outcomes per tag: stop (a step name raising StageStop), A, B, C ("use", "apart", "unused"),
-    crash (a step name raising RuntimeError once), err (the windows' error)."""
+    """Scripted stage outcomes per tag: stop (a step raising StageStop), error (a step raising RuntimeError every
+    time), oom (a step raising MemoryError once: a procedure failure), A, B, C ("use", "apart", "unused"), err (the
+    windows' error), wins (the windows), score_stop (scoring raising StageStop). files: {(tag, stage): hashes}."""
 
-    def __init__(self, plan=None, seal_ok=True):
-        self.plan, self.calls, self.seal_ok, self.crashed = plan or {}, [], seal_ok, set()
+    def __init__(self, plan=None, seal_ok=True, files=None):
+        self.plan, self.calls, self.seal_ok, self.oomed = plan or {}, [], seal_ok, set()
+        self.filemap = files or {}
         self.over = lambda: False
 
     def _step(self, name, tag):
         self.calls.append((name, tag))
         p = self.plan.get(tag, {})
-        if p.get("crash") == name and (name, tag) not in self.crashed:
-            self.crashed.add((name, tag))
-            raise RuntimeError("a procedure failure")
+        if p.get("oom") == name and (name, tag) not in self.oomed:
+            self.oomed.add((name, tag))
+            raise MemoryError("a procedure failure")
+        if p.get("error") == name:
+            raise RuntimeError("a non-kill error 1.234")
         if p.get("stop") == name:
             raise O.StageStop(f"{name} stopped")
+        if p.get("cap_in") == name:
+            raise O.StageStop(f"cap: {name} passed 1.5 times the estimate")
         return {}
 
     def tree_clean(self):
@@ -69,10 +77,17 @@ class FakePipe:
         self.calls.append(("seal", None))
         return {"ok": self.seal_ok, "problems": [] if self.seal_ok else ["models.x"]}
 
+    def files(self, tag, stage):
+        return dict(self.filemap.get((tag, stage), {}))
+
     def __getattr__(self, name):
-        if name in O.STEPS_T + O.STEPS_B and name not in ("accept_ab", "check_c"):
+        if name in O.STEPS_T + O.STEPS_B and name not in ("accept_ab", "check_c", "layout"):
             return lambda tag: self._step(name, tag)
         raise AttributeError(name)
+
+    def layout(self, tag):
+        self._step("layout", tag)
+        return {"chosen": "espn17_720", "tried": list(L.LAYOUTS12)}
 
     def accept_ab(self, tag):
         self._step("accept_ab", tag)
@@ -85,14 +100,18 @@ class FakePipe:
 
     def score(self, tag):
         self._step("score", tag)
-        e = self.plan.get(tag, {}).get("err", 1.0)
-        return [win(e) for _ in range(4)], [extra(i) for i in range(4)]
+        p = self.plan.get(tag, {})
+        if p.get("score_stop"):
+            raise O.StageStop("the truth's label windows are not the scored windows")
+        if "wins" in p:
+            return p["wins"], [extra(i) for i in range(len(p["wins"]))]
+        return [win(p.get("err", 1.0)) for _ in range(4)], [extra(i) for i in range(4)]
 
 
-def run(tmp_path, plan=None, resume=False, pipe=None, clock=None, key=None):
+def run(tmp_path, plan=None, resume=False, pipe=None, clock=None, key=None, x1="a", hooks=None):
     lines = []
     pipe = pipe or FakePipe(plan)
-    r = O.Run(key or make_key(), pipe, tmp_path / "level1", resume=resume, say=lines.append,
+    r = O.Run(key or make_key(), pipe, tmp_path / "level1", resume=resume, say=lines.append, x1=x1, hooks=hooks,
               **({"clock": clock} if clock else {}))
     return r.go(), pipe, lines
 
@@ -115,7 +134,7 @@ def test_cells_follow_the_outcome_table_at_the_boundaries():
 
 
 def test_two_windows_give_the_hand_computed_pooled_values_and_intervals():
-    # windows A (5 pairs at 1 ft, coverage 2/10, 5 of 10 matched) and B (5 pairs at 3 ft, coverage 8/10, 10 of 10):
+    # windows A (5 pairs at 1 ft, coverage 2/10, 5 of 10 matched) and B (10 pairs at 3 ft, coverage 8/10, 10 of 10):
     # the resamples are AA, AB and BB, each with probability at least 1/4, so the 2.5 and 97.5 percentiles are the
     # AA and BB values
     a, b = win(1.0, n=5, cov=(2, 10)), win(3.0, n=10, cov=(8, 10))
@@ -123,24 +142,52 @@ def test_two_windows_give_the_hand_computed_pooled_values_and_intervals():
     assert r["position_p50_ft"]["value"] == 3.0 and r["position_p50_ft"]["interval"] == [1.0, 3.0]
     assert r["coverage"]["value"] == pytest.approx(0.5) and r["coverage"]["interval"] == [0.2, 0.8]
     assert r["matched_share"]["value"] == pytest.approx(0.75) and r["matched_share"]["interval"] == [0.5, 1.0]
-    assert r["missed"]["value"] == 0 and D.criteria(D.split_rows(r)[0]) == {
-        "position_p50_ft": "inconclusive", "position_p90_ft": "pass", "coverage": "inconclusive"}
+    assert D.l1_intervals([a, b])["position_p50_ft"] == [1.0, 3.0]
+    assert D.cells_of([a, b]) == {"position_p50_ft": "inconclusive", "position_p90_ft": "pass",
+                                  "coverage": "inconclusive"}
 
 
 def test_identical_windows_give_degenerate_intervals_and_a_pass():
     r = D.rows([win(1.0)] * 3)
     assert r["position_p50_ft"] == {"value": 1.0, "interval": [1.0, 1.0]}
     assert r["coverage"]["interval"] == [0.9, 0.9] and r["matched_share"]["interval"] == [0.5, 0.5]
-    assert D.combine(D.criteria(D.split_rows(r)[0])) == "pass"
+    assert D.combine(D.cells_of([win(1.0)] * 3)) == "pass"
 
 
-def test_the_pooled_bootstrap_is_the_pinned_aggregation_at_2000_resamples_and_seed_0():
+def varied():
+    return [win(errs=[1.0 + 0.1 * i + 0.013 * k for k in range(3 + i % 3)], cov=(5 + i % 4, 10)) for i in range(7)]
+
+
+def test_the_pooled_bootstrap_is_the_pinned_aggregation_and_its_unrounded_intervals_round_to_it():
     from tools.p8_rebaseline import unit_rows
-    wins = [win(1.0 + 0.1 * i, n=3 + i % 3, cov=(5 + i % 4, 10)) for i in range(6)]
+    wins = varied()
     assert (D.POOL_BOOT_N, D.POOL_SEED) == (2000, 0)
     pinned = unit_rows(wins, 2000, 0)
     mine = D.rows(wins)
     assert {k: mine[k] for k in pinned} == pinned
+    iv = D.l1_intervals(wins, "pooled")
+    for k in D.LEVEL1_ROWS:
+        assert [round(x, 5) for x in iv[k]] == pinned[k]["interval"], k
+
+
+def test_a_games_own_intervals_are_the_pinned_scorers_window_bootstrap_unrounded():
+    from tools import p8_scorecard as S
+    wins = varied()
+    iv = D.l1_intervals(wins, "scorer")
+    m_by_w = {i: [{"err": m[0]} for m in w["matched"].values()] for i, w in enumerate(wins)}
+    errs = lambda pooled: [m["err"] for m in pooled]
+    for k, q in (("position_p50_ft", 50), ("position_p90_ft", 90)):
+        assert [round(x, 3) for x in iv[k]] == S.boot_windows(m_by_w, lambda p, q=q: S.pct(errs(p), q)), k
+    assert (S.BOOT_N, S.BOOT_SEED) == (1000, 0)
+
+
+def test_cells_compare_unrounded_interval_ends_and_round_only_for_display():
+    wins = [win(2.000004)] * 3                       # rounds to 2.0 at 5 places, but is over the 2.0 ft bar
+    shown = D.rows(wins)["position_p50_ft"]["interval"]
+    assert shown == [2.0, 2.0] and D.cell("position_p50_ft", {"interval": shown}) == "pass"
+    assert D.cells_of(wins)["position_p50_ft"] == "fail"
+    assert D.display_rows(wins, "scorer")["position_p50_ft"]["interval"] == [2.0, 2.0]
+    assert D.cells_of(wins, "scorer")["position_p50_ft"] == "fail"
 
 
 def test_rows_split_into_level1_printed_level2_and_held_back():
@@ -155,6 +202,7 @@ def test_arena_verdicts_not_measured_mixed_and_overall():
     v = D.arena_verdict({"good": [win(1.0)] * 20, "bad": [win(3.0)] * 2})
     assert v["verdict"] == "pass" and v["mixed"] is True
     assert D.combine(v["per_game"]["bad"]["cells"]) == "fail"
+    assert v["per_game"]["bad"]["level1"]["position_p50_ft"]["method"] == "scorer"
     one = D.arena_verdict({"good": [win(1.0)] * 3})
     assert one["verdict"] == "pass" and one["mixed"] is False
     arenas = {"a": one, "b": one}
@@ -162,6 +210,14 @@ def test_arena_verdicts_not_measured_mixed_and_overall():
     assert D.overall(arenas, ["a", "b", "c"], True) == D.NOT_SHOWN
     assert D.overall({"a": one, "b": {"verdict": "not measured"}}, ["a", "b"], True) == D.NOT_SHOWN
     assert D.overall(arenas, ["a", "b"], False) == D.NOT_SHOWN
+
+
+def test_an_arena_with_zero_or_one_window_is_inconclusive_not_a_crash():
+    for wins in ([], [win()]):
+        v = D.arena_verdict({"g": wins})
+        assert v["verdict"] == "inconclusive", len(wins)
+        assert all(c == "inconclusive" for c in v["cells"].values())
+    assert D.rows([])["matched_share"]["value"] is None
 
 
 def test_selection_shares_and_the_report_only_game_bootstrap():
@@ -199,8 +255,7 @@ def fake_reader(good: dict):
     def read(lay, fr):
         calls.append(lay)
         i, k = fr
-        share = good.get(lay, 0.0)
-        if i < share * 10:
+        if i < good.get(lay, 0.0) * 10:
             return 1, 600 - i * 10 - k, ""
         return None, None, ""
     return read, calls
@@ -251,25 +306,25 @@ def s1_pair_in_one_arena():
     return next((sorted(v)[:2] for v in by_home.values() if len(v) >= 2), None)
 
 
-def temp_testset(tmp_path, key_src=None):
+def temp_testset(tmp_path, key_src=None, name="testset.json"):
     data = json.loads((REPO / "reports" / "research" / "testset.json").read_text())
     if key_src is not None:
         data["sources"][R.LEVEL1] = key_src
-    p = tmp_path / "testset.json"
+    p = tmp_path / name
     p.write_text(json.dumps(data, indent=2))
     return p
 
 
-def built_key(tmp_path, games, homes):
+def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 64):
     root = tmp_path / "root"
     files = []
     for g in games:
-        for rel in (f"video/{g}.mp4", f"sportvu/{g}_moments.json"):
+        for rel in R.level1_files(g):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_bytes(hashlib.sha256((g + rel).encode()).digest())
             files.append(rel)
-    meta = {g: {"tag": f"lv1t{i}", "video_id": f"vidx{i}", "identity": "confirmed"} for i, g in enumerate(sorted(games))}
-    return R.build_level1_key(meta, homes, root, files, "a" * 64), root
+    meta = {g: {"tag": f"lv1t{i}", "video_id": f"vidx{i}", "identity": identity} for i, g in enumerate(sorted(games))}
+    return R.build_level1_key(meta, homes, root, files, manifest), root
 
 
 def test_the_original_key_stays_at_4_games_and_has_no_level1_source_yet():
@@ -284,7 +339,7 @@ def test_the_key_builder_seals_games_tags_meta_and_pins(tmp_path):
     R.add_level1_key(src, ts)
     data = R._load(ts)
     assert data["sources"][R.LEVEL1]["games"] == sorted(FAKE_GAMES)
-    assert R.file_pins(R.LEVEL1, ts) == src["files_sha256"] and len(src["files_sha256"]) == 10
+    assert R.file_pins(R.LEVEL1, ts) == src["files_sha256"] and len(src["files_sha256"]) == 15
     assert data["sources"][R.BROADCAST_CV] == R._load()["sources"][R.BROADCAST_CV]
     with pytest.raises(SystemExit):
         R.add_level1_key(src, ts)                                       # written once
@@ -301,6 +356,53 @@ def test_the_key_builder_seals_games_tags_meta_and_pins(tmp_path):
         built_key(tmp_path / "o", FAKE_GAMES, {"arena_x": ["QXA"]})
 
 
+def test_key_validation_tags_identity_layout_and_file_coverage(tmp_path):
+    src, _ = built_key(tmp_path, FAKE_GAMES[:1], {"arena_x": ["QXA"]})
+    assert R.level1_problem(src) is None
+    t = src["tags"][FAKE_GAMES[0]]
+
+    def problem(edit, cv=None):
+        s = json.loads(json.dumps(src))
+        edit(s)
+        s["key_sha256"] = R.level1_seal_hash(s)
+        return R.level1_problem(s, cv)
+    assert "tag" in problem(lambda s: (s["tags"].update({FAKE_GAMES[0]: "mia_x"}),
+                                       s.update(games_meta={"mia_x": s["games_meta"][t]})))
+    assert "identity" in problem(lambda s: s["games_meta"][t].pop("identity"))
+    assert "identity" in problem(lambda s: s["games_meta"][t].update(identity="confirmed"))
+    assert "sha256" in problem(lambda s: s["games_meta"][t].update(identity="record"))
+    assert "layout" in problem(lambda s: s["games_meta"][t].update(layout="espn17_720"))
+    assert "cover" in problem(lambda s: s["files_sha256"].pop(f"sportvu/{FAKE_GAMES[0]}.7z"))
+    cv = {"games": ["01.01.2016.AAA.at.QQQ"], "video_ids": {"01.01.2016.AAA.at.QQQ": t}, "arena_homes": {"a": ["QQQ"]}}
+    assert "neutral" in problem(lambda s: None, cv)
+
+
+def test_sealed_tags_are_neutral_so_the_build_childs_guard_passes_without_the_lift(tmp_path):
+    """tools/p8_device.py's child build runs refuse_cv_test on the clip path with no lift: a key's tags and the window
+    clips named after them must pass it as they are."""
+    src, _ = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+    assert R.sealed_active() is None
+    for t in src["tags"].values():
+        assert R.refuse_cv_test([t, f"x/{t}_s03_w07.mp4", f"{t}_s12"], "child") == 3
+    assert R.level1_problem(src, R._load()["sources"][R.BROADCAST_CV]) is None
+
+
+def test_a_temporary_key_may_not_name_a_cv_test_item(tmp_path):
+    games = R._load()["sources"][R.BROADCAST_CV]["games"]
+    home = games[0].split(".")[-1]
+    src, _ = built_key(tmp_path, [games[0]], {"arena": [home]})
+    with pytest.raises(SystemExit, match="CV test"):
+        R.add_level1_key(src, temp_testset(tmp_path))
+
+
+def test_the_committed_test_set_is_written_only_at_sealing(tmp_path):
+    src, _ = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+    before = R.TESTSET_FILE.read_bytes()
+    with pytest.raises(SystemExit, match="sealing"):
+        R.add_level1_key(src, R.TESTSET_FILE)
+    assert R.TESTSET_FILE.read_bytes() == before
+
+
 def test_the_level1_data_root_defaults_to_the_sealed_root_and_pins_are_checked(tmp_path, monkeypatch):
     src, root = built_key(tmp_path, FAKE_GAMES[:2], {"arena_x": ["QXA"]})
     ts = temp_testset(tmp_path, src)
@@ -315,21 +417,23 @@ def test_the_level1_data_root_defaults_to_the_sealed_root_and_pins_are_checked(t
     assert not led.exists()
 
 
-def test_the_guard_lifts_only_for_the_keys_own_items_and_only_inside_its_scorer(tmp_path):
+def test_the_guard_lifts_only_on_the_committed_key_and_ledger_and_only_for_the_keys_own_items(tmp_path, monkeypatch):
     pair = s1_pair_in_one_arena()
     if pair is None:
         pytest.skip("no two S1 games share an arena")
     mine, other = pair
     home = mine.split(".")[-1]
     src, root = built_key(tmp_path, [mine], {"arena": [home]})
-    ts, led = temp_testset(tmp_path, src), tmp_path / "ledger.json"
-    with pytest.raises(SystemExit):
-        R.refuse_cv_test([mine], "test")                                # outside the scorer
     seen = {}
 
     def scorer(games):
         from tools import p8_frozen as F
         import clock_reader
+        seen["lifted"] = R._LIFT
+        if not R._LIFT:
+            with pytest.raises(SystemExit):
+                R.refuse_cv_test([mine], "test")
+            return {"lifted": False}
         R.refuse_cv_test([mine, f"x/{mine}/y", src["tags"][mine], src["video_ids"][mine]], "test")
         for bad in ([other], [f".at.{home}"], [f"{home.lower()}_tag_2015"]):
             with pytest.raises(SystemExit):
@@ -337,15 +441,24 @@ def test_the_guard_lifts_only_for_the_keys_own_items_and_only_inside_its_scorer(
         with pytest.raises(SystemExit):
             R.refuse_cv_test(["ok"], "test", homes=[home])
         before = list(clock_reader.LAYOUTS)
-        seen["before"] = before
         with O.sealed_frozen():
             seen["tags"] = set(F.games())
             F.inject_layouts()
-            seen["layouts"] = list(clock_reader.LAYOUTS)
+            seen["layouts_same"] = list(clock_reader.LAYOUTS) == before
         seen["restored"] = F.games.__module__ == "tools.p8_frozen" and before == list(clock_reader.LAYOUTS)
-        return {"ok": True}
-    R.score_once("guard-test", R.LEVEL1, scorer, testset_path=ts, ledger_path=led, data_root=root)
-    assert src["tags"][mine] in seen["tags"] and seen["layouts"] == seen["before"] and seen["restored"]
+        return {"lifted": True}
+    # a temporary test set and ledger passed as arguments: the key's games register, nothing is lifted
+    ts = temp_testset(tmp_path, src, "temp.json")
+    R.score_once("guard-temp", R.LEVEL1, scorer, testset_path=ts, ledger_path=tmp_path / "temp_ledger.json",
+                 data_root=root)
+    assert seen["lifted"] is False
+    # the committed test set and ledger (monkeypatched to temporary copies): lifted for the key's own items only
+    committed = temp_testset(tmp_path, src, "committed.json")
+    monkeypatch.setattr(R, "TESTSET_FILE", committed)
+    monkeypatch.setattr(R, "LEDGER_FILE", tmp_path / "committed_ledger.json")
+    R.score_once("guard-committed", R.LEVEL1, scorer, data_root=root)
+    assert seen["lifted"] is True and src["tags"][mine] in seen["tags"]
+    assert seen["layouts_same"] and seen["restored"]
     with pytest.raises(SystemExit):
         R.refuse_cv_test([mine], "test")                                # lifted no longer
     from tools import p8_frozen as F
@@ -355,92 +468,148 @@ def test_the_guard_lifts_only_for_the_keys_own_items_and_only_inside_its_scorer(
             pass
 
 
-# ── resume_once (E (i)) ─────────────────────────────────────────────────────────────────────────────────────────────
-def door_setup(tmp_path):
-    src, root = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+# ── preflight, resume_once and the ledger's records (E (i)) ─────────────────────────────────────────────────────────
+def door_setup(tmp_path, manifest="a" * 64):
+    src, root = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES, manifest=manifest)
     return src, root, temp_testset(tmp_path, src), tmp_path / "ledger.json", tmp_path / "work"
 
 
-def fake_scorer(work, pipe, resume):
+def fake_scorer(work, pipe, resume, x1="a", events=None):
     def scorer(games):
         key = R.sealed_active()
         assert key is not None and sorted(games) == key["games"]
-        return O.Run(key, pipe, work / "level1", resume=resume, say=lambda s: None).go()
+        hooks = O.ledger_hooks()
+        if events is not None:
+            hooks.release = lambda rel, f=hooks.release: (events.append("release"), f(rel))
+        return O.Run(key, pipe, work / "level1", resume=resume,
+                     say=(lambda s: events.append("say")) if events is not None else (lambda s: None),
+                     x1=x1, hooks=hooks).go()
     return scorer
+
+
+def test_preflight_runs_every_refusal_and_the_check_before_any_entry(tmp_path):
+    src, root, ts, led, work = door_setup(tmp_path)
+
+    def bad(key):
+        raise SystemExit("the seal check fails")
+    with pytest.raises(SystemExit, match="seal check"):
+        R.preflight(O.EXPERIMENT, R.LEVEL1, bad, ts, led, root)
+    assert not led.exists()
+    seen = []
+    R.preflight(O.EXPERIMENT, R.LEVEL1, lambda key: seen.append(key["sha256"]), ts, led, root)
+    assert seen == [src["sha256"]] and not led.exists()
+    led.write_text(json.dumps([{"experiment": "another", "source": R.LEVEL1, "sha256": src["sha256"],
+                                "status": "scored"}]))
+    with pytest.raises(SystemExit, match="already carries this key"):
+        R.preflight(O.EXPERIMENT, R.LEVEL1, lambda key: None, ts, led, root)
+    with pytest.raises(SystemExit, match="already carries this key"):
+        R.score_once(O.EXPERIMENT, R.LEVEL1, lambda g: {}, ts, led, root)
 
 
 def test_a_crash_leaves_the_entry_started_and_resume_once_finishes_it_without_redoing_stages(tmp_path):
     src, root, ts, led, work = door_setup(tmp_path)
     g3 = sorted(FAKE_GAMES)[2]
-    pipe = FakePipe({src["tags"][g3]: {"crash": "rebuild"}})
-    with pytest.raises(RuntimeError):
+    pipe = FakePipe({src["tags"][g3]: {"oom": "rebuild"}})
+    with pytest.raises(MemoryError):
         R.score_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, pipe, False), ts, led, root)
     entry = json.loads(led.read_text())[0]
-    assert entry["status"] == "started"
+    chain = work / "level1" / "chain.jsonl"
+    assert entry["status"] == "started" and entry["chain"]["n"] == len(R.read_chain(chain))
+    assert entry["chain"]["head"] == R.read_chain(chain)[-1]["hash"]
     with pytest.raises(SystemExit):                                     # score_once never runs twice
         R.score_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), False), ts, led, root)
     first = list(pipe.calls)
     pipe.calls.clear()
-    summary = R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, pipe, True), work / "level1" / "chain.jsonl",
-                            ts, led, root)
+    events = []
+    summary = R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, pipe, True, events=events), chain, ts, led, root)
     entry = json.loads(led.read_text())[0]
     assert entry["status"] == "scored" and entry["resumed"] == 1 and entry["summary"]["outcome"] == D.MET
+    assert ("seal", None) in pipe.calls                                 # the seal check runs on every start
+    assert not [c for c in pipe.calls if c[0] in O.STEPS_T]
+    assert [c for c in first if c[0] == "rebuild"] and ("rebuild", src["tags"][g3]) in pipe.calls
     l2 = (work / "level1" / "level2_held_back.json").read_bytes()
     assert entry["summary"]["level2_sha256"] == hashlib.sha256(l2).hexdigest()              # G: the hash is in the ledger
+    assert entry["release"]["level2_sha256"] == entry["summary"]["level2_sha256"]
+    assert entry["release"]["chain_head"] == R.read_chain(chain)[-1]["hash"]
+    assert events.index("release") < len(events) - 1 and events[-1] == "say"                # released, then printed
     assert "detection" not in json.dumps(entry["summary"]) and "missed" in json.dumps(entry["summary"])
-    assert ("seal", None) not in pipe.calls and not [c for c in pipe.calls if c[0] in O.STEPS_T]
-    assert [c for c in first if c[0] == "rebuild"] and ("rebuild", src["tags"][g3]) in pipe.calls
     clean, _, _ = run(tmp_path / "clean", key=src)
     assert {k: summary[k] for k in ("outcome", "arenas", "games", "level2_sha256")} == \
         {k: clean[k] for k in ("outcome", "arenas", "games", "level2_sha256")}
     with pytest.raises(SystemExit):                                     # released: never resumed again
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), work / "level1" / "chain.jsonl",
-                      ts, led, root)
+        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
 
 
-def started(tmp_path, crash_tag_index=0, stage="label"):
+def started(tmp_path, game_index=0, stage="label"):
     src, root, ts, led, work = door_setup(tmp_path)
-    pipe = FakePipe({src["tags"][sorted(FAKE_GAMES)[crash_tag_index]]: {"crash": stage}})
-    with pytest.raises(RuntimeError):
+    pipe = FakePipe({src["tags"][sorted(FAKE_GAMES)[game_index]]: {"oom": stage}})
+    with pytest.raises(MemoryError):
         R.score_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, pipe, False), ts, led, root)
     return src, root, ts, led, work
 
 
+def resume_refused(work, ts, led, root, match=None):
+    with pytest.raises(SystemExit, match=match):
+        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), work / "level1" / "chain.jsonl",
+                      ts, led, root)
+
+
 def test_resume_once_refuses_without_a_started_entry_or_on_another_source(tmp_path):
     src, root, ts, led, work = door_setup(tmp_path)
-    with pytest.raises(SystemExit):
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), work / "c.jsonl", ts, led, root)
+    resume_refused(work, ts, led, root)
     with pytest.raises(SystemExit):
         R.resume_once(O.EXPERIMENT, R.BROADCAST_CV, lambda g: {}, work / "c.jsonl", ts, led, root)
 
 
 def test_resume_once_refuses_a_broken_chain_a_foreign_manifest_a_release_or_changed_pins(tmp_path):
-    src, root, ts, led, work = started(tmp_path)
+    src, root, ts, led, work = started(tmp_path, 1)
     chain = work / "level1" / "chain.jsonl"
     text = chain.read_text()
     lines = text.splitlines()
-    rec = json.loads(lines[1])
-    rec["body"]["outcome"]["status"] = "use"                            # an edited checkpoint
-    chain.write_text("\n".join([lines[0], json.dumps(rec)] + lines[2:]) + "\n")
-    with pytest.raises(SystemExit):
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
+    rec = json.loads(lines[2])
+    rec["body"]["edited"] = True                                         # an edited checkpoint
+    chain.write_text("\n".join(lines[:2] + [json.dumps(rec)] + lines[3:]) + "\n")
+    resume_refused(work, ts, led, root)
     g0 = json.loads(lines[0])
     g0["prev"] = "genesis:" + "b" * 64
     g0["hash"] = R.chain_hash(g0["prev"], g0["body"])
     chain.write_text(json.dumps(g0) + "\n")
-    with pytest.raises(SystemExit):
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
+    resume_refused(work, ts, led, root)
     chain.write_text(text)
     last = json.loads(lines[-1])["hash"]
     body = {"kind": "released"}
     chain.write_text(text + json.dumps({"prev": last, "body": body, "hash": R.chain_hash(last, body)}) + "\n")
-    with pytest.raises(SystemExit):
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
+    resume_refused(work, ts, led, root)
+    chain.write_text("\n".join(lines[:-1]) + "\n")                       # truncated below the ledger's count
+    resume_refused(work, ts, led, root, "shorter")
     chain.write_text(text)
     (root / f"video/{FAKE_GAMES[0]}.mp4").write_bytes(b"changed")
-    with pytest.raises(SystemExit):
-        R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
+    resume_refused(work, ts, led, root)
     assert json.loads(led.read_text())[0]["status"] == "started"
+
+
+def test_resume_once_refuses_an_entry_whose_release_is_recorded(tmp_path):
+    src, root, ts, led, work = started(tmp_path)
+    entries = json.loads(led.read_text())
+    entries[0]["release"] = {"level2_sha256": "x"}
+    led.write_text(json.dumps(entries))
+    resume_refused(work, ts, led, root, "release")
+
+
+def test_a_torn_last_chain_line_ends_the_chain_and_the_resume_rewrites_it(tmp_path):
+    src, root, ts, led, work = started(tmp_path, 2, "fit")
+    chain = work / "level1" / "chain.jsonl"
+    n = len(R.read_chain(chain))
+    with open(chain, "a") as f:
+        f.write('{"prev": "abc", "bo')                                  # a write cut by the crash
+    assert len(R.read_chain(chain)) == n
+    summary = R.resume_once(O.EXPERIMENT, R.LEVEL1, fake_scorer(work, FakePipe(), True), chain, ts, led, root)
+    assert summary["outcome"] == D.MET and all(json.loads(ln) for ln in chain.read_text().splitlines())
+    lines = chain.read_text().splitlines()
+    lines.insert(1, "not json")
+    chain.write_text("\n".join(lines) + "\n")
+    with pytest.raises(SystemExit):                                     # a torn line inside the chain is a break
+        R.read_chain(chain)
 
 
 # ── the orchestrator (sections 4 and 6) ─────────────────────────────────────────────────────────────────────────────
@@ -450,7 +619,8 @@ PROGRESS = re.compile(r"^\[tools\.p8_level1_orch\] (seal check|stage T: game \d+
 
 def test_a_clean_run_meets_level1_prints_progress_only_and_holds_level2_back(tmp_path):
     summary, pipe, lines = run(tmp_path)
-    assert summary["outcome"] == D.MET and summary["gate"] == {"passes": True, "arenas": sorted(FAKE_HOMES)}
+    assert summary["outcome"] == D.MET
+    assert summary["gate"] == {"passes": True, "arenas": sorted(FAKE_HOMES), "min_arenas": 2}
     assert all(PROGRESS.match(ln) for ln in lines[:-1]) and json.loads(lines[-1])["outcome"] == D.MET
     out = tmp_path / "level1"
     l2 = (out / "level2_held_back.json").read_bytes()
@@ -460,20 +630,34 @@ def test_a_clean_run_meets_level1_prints_progress_only_and_holds_level2_back(tmp
     for a, v in summary["arenas"].items():
         assert set(v["printed_level2"]) == {"missed", "matched_share"} and "hidden_level2" not in v
         assert "detection" not in json.dumps(v) and v["selection"]["truth_share"] == pytest.approx(0.5)
+        assert "development_range" in v["selection"]
     recs = R.read_chain(out / "chain.jsonl")
     assert recs[-1]["body"]["kind"] == "released" and recs[-1]["hash"] == summary["chain_head"]
-    stages = [(r["body"].get("stage"), r["body"].get("game")) for r in recs[1:-1]]
-    assert stages[0] == ("seal", None) and len([s for s in stages if s[0] == "T"]) == 5
-    assert summary["layouts"]["tried_in_order"] == list(L.LAYOUTS12)
+    kinds = [r["body"]["kind"] for r in recs]
+    assert kinds[:2] == ["genesis", "seal"] and kinds.count("start") == 5 + 5 + 5
+    assert len([r for r in recs if r["body"].get("stage") == "T" and r["body"]["kind"] == "stage"]) == 5
+    for g in summary["games"].values():
+        assert g["layouts_tried"] == list(L.LAYOUTS12) and g["layout"] == "espn17_720"
+    assert O.LABEL_KILL_NOTE in summary["disclosures"]
+
+
+def test_progress_counts_run_over_every_game_so_they_reveal_no_pass_counts(tmp_path):
+    key = make_key()
+    plan = {key["tags"][g]: {"B": False} for g in sorted(FAKE_GAMES)[:2]}
+    _, _, lines = run(tmp_path, plan)
+    for stage in ("stage T", "builds and check C", "scoring"):
+        assert len([ln for ln in lines if f"] {stage}: game" in ln]) == 5, stage
 
 
 def test_the_futility_gate_stops_with_fewer_than_2_arenas_and_no_build_runs(tmp_path):
     key = make_key()
     plan = {key["tags"][g]: {"stop": "sync"} for g in FAKE_GAMES if not g.endswith("QXA")}
     summary, pipe, lines = run(tmp_path, plan)
-    assert summary["gate"] == {"passes": False, "arenas": ["arena_x"]} and summary["outcome"] == D.NOT_SHOWN
+    assert summary["gate"] == {"passes": False, "arenas": ["arena_x"], "min_arenas": 2}
+    assert summary["outcome"] == D.NOT_SHOWN
     assert not [c for c in pipe.calls if c[0] in O.STEPS_B + ("score",)]
     assert all(v["verdict"] == "not measured" for v in summary["arenas"].values())
+    assert {g["status"] for t, g in summary["games"].items() if g["arena"] != "arena_x"} == {"not measured"}
     assert any(ln.startswith("[tools.p8_level1_orch] futility gate: stop") for ln in lines)
 
 
@@ -495,22 +679,17 @@ def test_b_fails_unused_a_or_c_fails_apart_and_apart_games_feed_no_verdict(tmp_p
 
 def test_a_failing_game_in_a_passing_arena_marks_it_mixed(tmp_path):
     key = make_key()
-    plan = {key["tags"]["11.05.2015.QAE.at.QZB"]: {"err": 3.0}}
-
-    class Many(FakePipe):
-        def score(self, tag):
-            self._step("score", tag)
-            if tag == key["tags"]["11.05.2015.QAE.at.QZB"]:
-                return [win(3.0)] * 2, [extra()] * 2
-            return [win(1.0)] * 20, [extra()] * 20
-    summary, _, _ = run(tmp_path, pipe=Many(plan), key=key)
+    bad = key["tags"]["11.05.2015.QAE.at.QZB"]
+    plan = {bad: {"wins": [win(3.0)] * 2}, key["tags"]["11.04.2015.QAD.at.QZA"]: {"wins": [win(1.0)] * 20}}
+    summary, _, _ = run(tmp_path, plan, key=key)
     z = summary["arenas"]["arena_z"]
     assert z["verdict"] == "pass" and z["mixed"] is True
 
 
-def test_the_stage_cap_stops_a_game_as_not_measured(tmp_path):
+def test_caps_between_steps_inside_a_step_and_after_a_finished_stage(tmp_path):
     key = make_key()
-    slow = key["tags"][sorted(FAKE_GAMES)[0]]
+    g = sorted(FAKE_GAMES)
+    slow, inner, late = key["tags"][g[0]], key["tags"][g[1]], key["tags"][g[2]]
     t = {"now": 0.0}
 
     class Slow(FakePipe):
@@ -519,72 +698,268 @@ def test_the_stage_cap_stops_a_game_as_not_measured(tmp_path):
             if tag == slow:
                 t["now"] += O.T_CAP_S + 1
             return {}
-    summary, pipe, _ = run(tmp_path, pipe=Slow(), clock=lambda: t["now"], key=key)
-    assert summary["games"][slow]["status"] == "unused" and summary["games"][slow]["reason"].startswith("cap")
+
+        def accept_ab(self, tag):
+            out = super().accept_ab(tag)
+            if tag == late:                                             # the cap passes during the last step
+                t["now"] += O.T_CAP_S + 1
+            return out
+    pipe = Slow({inner: {"cap_in": "sync"}})
+    summary, pipe, _ = run(tmp_path, pipe=pipe, clock=lambda: t["now"], key=key)
+    gs = summary["games"]
+    assert gs[slow]["status"] == "not measured" and gs[slow]["reason"].startswith("cap")
     assert ("fit", slow) not in pipe.calls
+    assert gs[inner]["status"] == "not measured" and "cap" in gs[inner]["reason"]
+    assert gs[late]["status"] == "use"                                  # T finished: its A and B result stands
 
 
-def test_a_fresh_run_refuses_an_existing_chain_and_a_failed_seal_check_is_never_checkpointed(tmp_path):
-    with pytest.raises(SystemExit):
+def test_the_cap_on_resume_counts_from_the_stored_start(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    t = {"now": 0.0}
+    pipe = FakePipe({tag: {"oom": "fit"}})
+    with pytest.raises(MemoryError):
+        run(tmp_path, pipe=pipe, clock=lambda: t["now"], key=key)
+    t["now"] = O.T_CAP_S + 10                                          # the resume comes after the cap
+    summary, _, _ = run(tmp_path, pipe=pipe, clock=lambda: t["now"], key=key, resume=True)
+    assert summary["games"][tag]["status"] == "not measured" and summary["games"][tag]["reason"].startswith("cap")
+
+
+def test_ruling_x1_an_error_twice_drops_the_game_under_a_and_stops_the_run_under_b(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    summary, pipe, lines = run(tmp_path / "a", {tag: {"error": "label"}}, x1="a")
+    assert summary["games"][tag]["status"] == "not measured: error"
+    assert pipe.calls.count(("label", tag)) == 2 and summary["outcome"] == D.MET
+    log = (tmp_path / "a" / "logs" / "level1_errors.log").read_text()
+    assert "1.234" in log and not any("1.234" in ln for ln in lines)   # the traceback goes to the sealed log only
+    with pytest.raises(O.ProcedureStop, match="X1"):
+        run(tmp_path / "b", {tag: {"error": "label"}}, x1="b")
+
+
+def test_a_stage_stop_during_scoring_reads_not_measured_and_the_run_goes_on(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    summary, _, _ = run(tmp_path, {tag: {"score_stop": True}})
+    assert summary["games"][tag]["status"] == "not measured" and "score" in summary["games"][tag]["reason"]
+    assert summary["arenas"]["arena_x"]["games"] == [key["tags"][sorted(FAKE_GAMES)[1]]]
+
+
+def test_a_record_that_no_longer_matches_its_checkpoint_stops_the_decision(tmp_path):
+    key = make_key()
+    t1 = key["tags"][sorted(FAKE_GAMES)[1]]
+    pipe = FakePipe({t1: {"oom": "score"}})
+    with pytest.raises(MemoryError):
+        run(tmp_path, pipe=pipe, key=key)
+    rec = tmp_path / "level1" / "records" / f"windows__{key['tags'][sorted(FAKE_GAMES)[0]]}.json"
+    rec.write_text(rec.read_text().replace("1.0", "1.5"))
+    with pytest.raises(O.ProcedureStop, match="does not match"):
+        run(tmp_path, pipe=pipe, key=key, resume=True)
+
+
+def test_files_read_by_later_stages_must_hash_as_at_their_checkpoint(tmp_path):
+    key = make_key()
+    t0 = key["tags"][sorted(FAKE_GAMES)[0]]
+    pipe = FakePipe({t0: {"oom": "rebuild"}}, files={(t0, "T"): {"labels/x.json": "1"}})
+    with pytest.raises(MemoryError):
+        run(tmp_path, pipe=pipe, key=key)
+    pipe.filemap[(t0, "T")] = {"labels/x.json": "2"}
+    with pytest.raises(O.ProcedureStop, match="changed since"):
+        run(tmp_path, pipe=pipe, key=key, resume=True)
+
+
+def test_the_seal_check_runs_on_every_start_and_a_failure_is_never_checkpointed(tmp_path):
+    with pytest.raises(O.ProcedureStop):
         run(tmp_path, pipe=FakePipe(seal_ok=False))
     recs = R.read_chain(tmp_path / "level1" / "chain.jsonl")
     assert [r["body"]["kind"] for r in recs] == ["genesis"]
     with pytest.raises(SystemExit):
         run(tmp_path)                                                   # a fresh run meets the chain
+    with pytest.raises(O.ProcedureStop):
+        run(tmp_path, pipe=FakePipe(seal_ok=False), resume=True)        # still failing on the resume
     summary, pipe, _ = run(tmp_path, resume=True)                       # fixed and resumed
     assert summary["outcome"] == D.MET and ("seal", None) in pipe.calls
+    kinds = [r["body"]["kind"] for r in R.read_chain(tmp_path / "level1" / "chain.jsonl")]
+    assert kinds.count("seal") == 1
 
 
-def test_the_orchestrator_is_the_scorer_passed_to_score_once_and_opens_no_door():
-    from tests.test_research_testset import CV_DOORS, CV_TEST_STRINGS, door_call_problems
-    for rel in ("tools/p8_level1_orch.py", "tools/p8_level1_decide.py", "tools/p8_level1_layouts.py",
-                "tools/p8_level1_manifest.py"):
-        text = (REPO / rel).read_text()
-        assert door_call_problems(ast.parse(text), rel) == [] and not [d for d in CV_DOORS if d in text]
-        assert not [s for s in CV_TEST_STRINGS if s in text] and "hou_cle" not in text, rel
-    tree = ast.parse((REPO / "tools/p8_level1_orch.py").read_text())
-    passed = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
-              and getattr(n.func, "attr", None) in ("score_once", "resume_once")]
-    assert len(passed) == 2 and all(isinstance(n.args[2], ast.Name) and n.args[2].id == "scorer" for n in passed)
+def test_the_rehearsal_judges_itself_with_the_tolerances_written_in_section_6(tmp_path):
+    key = make_key(games=FAKE_GAMES[:1], homes={"arena_x": ["QXA"]}, identity="by_hand_rehearsal")
+    tag = key["tags"][FAKE_GAMES[0]]
+    good = [win(errs=[1.6] * 8 + [3.4, 3.5], cov=(99, 100)) for _ in range(6)]
+    summary, _, _ = run(tmp_path / "ok", {tag: {"wins": good}}, key=key)
+    rv = summary["rehearsal"]
+    assert summary["gate"]["min_arenas"] == 1 and rv["passes"] and rv["checks"]["position_p90_ft"]["value"] == pytest.approx(3.41)
+    assert rv["layout_chosen"] == "espn17_720" and rv["layout_same_as_registered"] is False
+    assert "the rehearsal's identity was set by hand for the development video" in summary["disclosures"]
+    low = [win(errs=[1.6] * 8 + [3.4, 3.5], cov=(90, 100)) for _ in range(6)]
+    rv = run(tmp_path / "low", {tag: {"wins": low}}, key=key)[0]["rehearsal"]
+    assert not rv["passes"] and not rv["checks"]["coverage"]["pass"]
 
 
-# ── the manifest (section 7) ────────────────────────────────────────────────────────────────────────────────────────
-def test_the_manifest_sections_are_comparable_and_hold_nothing_private():
-    from export.schemas import find_private
-    from tools import p8_level1_manifest as M
-    now = {"code": M.code_section(), "constants": M.constants_section(), "machine": M.machine_section(),
-           "models": {"x": "1"}, "libraries": {"python": "3"}, "pbp_sha256": {"g": "1"}}
-    assert M.compare(now, json.loads(json.dumps(now))) == []
-    changed = json.loads(json.dumps(now))
-    changed["constants"]["bars"]["reproj_px_max"] = 11.0
-    changed["models"]["x"] = "2"
-    assert M.compare(now, changed) == ["models.x", "constants.bars"]
-    c = now["constants"]
-    assert c["layouts"] == list(L.LAYOUTS12) and c["decision"]["POOL_BOOT_N"] == 2000
-    assert c["bars"]["mapped_s_min"] == 1500.0 and c["stages"]["T_CAP_S"] == O.T_CAP_S
-    assert not find_private(json.dumps(now)) and str(Path.home()) not in json.dumps(now)
-    assert M.LEDGER_REL == str(R.LEDGER_FILE.relative_to(REPO))
+# ── the real pipeline's parts that run without the frozen CV python ─────────────────────────────────────────────────
+def real_pipe(tmp_path, key=None, x2="b"):
+    from tools import p8_frozen as F
+    p = O.RealPipeline(key or make_key(), tmp_path / "root", tmp_path / "work", tmp_path / "manifest.json", x2=x2)
+    p.P = F.layout(tmp_path / "work")
+    return p
 
 
-def test_the_command_line_refuses_a_chain_before_score_once_and_never_writes_the_committed_test_set(tmp_path):
-    src, root, ts, led, work = door_setup(tmp_path)
-    (work / "level1").mkdir(parents=True)
-    (work / "level1" / "chain.jsonl").write_text("x\n")
-    with pytest.raises(SystemExit):
-        O.main(["run", "--testset", str(ts), "--ledger", str(led), "--data-root", str(root), "--work", str(work)])
-    assert not led.exists()
-    spec = tmp_path / "spec.json"
-    spec.write_text(json.dumps({"games_meta": {}, "arena_homes": {}, "root": str(root), "files": [],
-                                "manifest_sha256": "a" * 64}))
-    before = R.TESTSET_FILE.read_bytes()
-    for target in (None, str(R.TESTSET_FILE)):
-        with pytest.raises(SystemExit):
-            O.main(["key", "--spec", str(spec)] + (["--testset", target] if target else []))
-    assert R.TESTSET_FILE.read_bytes() == before
+def test_real_pipeline_retries_a_failing_build_section_and_re_raises_any_other_exit(tmp_path):
+    p = real_pipe(tmp_path)
+    tag = "lv1t0"
+    n = {"s1": 0, "s2": 0}
+
+    def fn(s):
+        n[s] += 1
+        if s == "s1" and n[s] <= 2:
+            raise SystemExit("tools.p8_frozen: 1 window build(s) failed in s1")
+        if s == "s2":
+            raise SystemExit("tools.p8_frozen: 1 window build(s) failed in s2")
+        return {"ok": True}
+    failed = p._per_section("label", tag, fn, ["s1", "s2"])
+    assert n == {"s1": 3, "s2": O.RETRIES + 1} and list(failed) == ["s2"]
+    assert (p.P["meta"] / "done" / "label__lv1t0__s1.json").exists()
+
+    def other(s):
+        raise SystemExit("tools.p8_frozen: something else")
+    with pytest.raises(SystemExit, match="something else"):
+        p._per_section("label", tag, other, ["s1"])
+    p.over = lambda: True
+    with pytest.raises(O.StageStop, match="cap"):                      # the cap raised inside a step
+        p._per_section("label", tag, fn, ["s1"])
+
+
+def test_only_the_frozen_camera_fit_failure_is_a_kill(tmp_path, monkeypatch):
+    import contextlib
+    from tools import p8_frozen as F
+    from tools import p8_multistart as M
+    monkeypatch.setattr(M, "replaced_fit_game", lambda result, fh: contextlib.nullcontext(type("R", (), {"calls": 1})))
+
+    def fail(msg):
+        def step_fit(P, tag):
+            raise SystemExit(msg)
+        return step_fit
+    monkeypatch.setattr(F, "step_fit", fail("tools.p8_frozen: lv1t0 camera fit failed: {'status': 'x'}"))
+    with pytest.raises(O.StageStop, match="camera fit failed"):
+        O.fit_step({}, "lv1t0", {}, "h", tmp_path / "m.json")
+    monkeypatch.setattr(F, "step_fit", fail("tools.p8_frozen: fit needs every synced section labelled first"))
+    with pytest.raises(SystemExit, match="labelled first"):
+        O.fit_step({}, "lv1t0", {}, "h", tmp_path / "m.json")
+
+
+def test_identity_follows_the_key_and_ruling_x2(tmp_path, monkeypatch):
+    p = real_pipe(tmp_path)
+    tag = "lv1t0"
+    assert p.identity(tag)["ruling"] == "X2 (b): D85's selection stands"
+    p.x2 = None
+    with pytest.raises(O.ProcedureStop, match="X2"):
+        p.identity(tag)
+    p.meta[tag]["identity"] = "by_hand_rehearsal"
+    assert "by hand" in p.identity(tag)["note"]
+    p.meta[tag].update(identity="record", identity_record_sha256="0" * 64)
+    with pytest.raises(O.ProcedureStop, match="identity record"):
+        p.identity(tag)
+    rec = REPO / "reports" / "research" / "p8_level1_identity.json"
+    p.meta[tag]["identity_record_sha256"] = O.sha256_file(rec)
+    with pytest.raises(O.StageStop) as e:
+        p.identity(tag)                                                 # the record does not admit this video
+    assert e.value.status == "unused"
+    p.meta[tag]["identity"] = "d85_selection"
+    p.x2 = "a"
+    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d: {"status": "rejected", "game": None})
+    with pytest.raises(O.StageStop) as e:
+        p.identity(tag)
+    assert e.value.status == "unused"
+    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d: {"status": "confirmed", "game": game})
+    assert p.identity(tag)["ruling"] == "X2 (a)"
+
+
+def test_prepare_splits_in_a_scratch_folder_and_reuses_only_whole_sections(tmp_path, monkeypatch):
+    import harvest_driver
+    key = make_key()
+    p = real_pipe(tmp_path, key)
+    tag, g = "lv1t0", sorted(FAKE_GAMES)[0]
+    for rel in (f"video/{g}.mp4", f"sportvu/{g}_moments.json"):
+        (tmp_path / "root" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "root" / rel).write_bytes(b"x")
+    for k in p.P.values():
+        k.mkdir(parents=True, exist_ok=True)
+    seen = []
+
+    def split(t):
+        seen.append(harvest_driver.HARVEST_VIDEO)
+        for i in range(3):
+            (harvest_driver.HARVEST_VIDEO / f"{t}_s{i:02d}.mp4").write_bytes(b"s" * (i + 1))
+        return []
+    monkeypatch.setattr(harvest_driver, "split_sections", split)
+    (p.P["video"] / f"{tag}_s00.mp4").write_bytes(b"partial")          # a split killed earlier
+    out = p.prepare(tag)
+    assert out == {"sections": 3, "reused": False} and seen[0] != p.P["video"]
+    assert harvest_driver.HARVEST_VIDEO != seen[0]
+    assert sorted(x.name for x in p.P["video"].glob(f"{tag}_s*.mp4")) == [f"{tag}_s0{i}.mp4" for i in range(3)]
+    assert list(p.P["failed"].glob(f"split_partial_{tag}_*/{tag}_s00.mp4"))  # moved aside, not deleted
+    assert p.prepare(tag) == {"sections": 3, "reused": True}
+    (p.P["video"] / f"{tag}_s01.mp4").write_bytes(b"truncated!")
+    with pytest.raises(O.ProcedureStop, match="split record"):
+        p.prepare(tag)
+
+
+def test_the_run_lock_refuses_a_live_holder_and_the_session_restores_the_environment(tmp_path, monkeypatch):
+    from tools import p8_frozen as F
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "level1.pid").write_text(json.dumps({"pid": os.getppid(), "ended": False}))
+    assert O.lock_held(work)
+    with pytest.raises(O.ProcedureStop):
+        with O.run_lock(work):
+            pass
+    (work / "level1.pid").write_text(json.dumps({"pid": os.getppid(), "ended": True}))
+    assert not O.lock_held(work)
+    p = real_pipe(tmp_path)
+    monkeypatch.setattr(R, "sealed_active", lambda: make_key())
+    monkeypatch.setattr(F, "install_paths", lambda root=None: F.layout(root))
+    monkeypatch.setenv("P8_DEVICE_DETECTOR", "mps")
+    monkeypatch.delenv("P8_TRACKER_RESET_FIX", raising=False)
+    before = os.environ.get("V3_P8_ROOT")
+    with p.session():
+        assert os.environ["P8_DEVICE_DETECTOR"] == "cpu" and os.environ["V3_P8_ROOT"] == str(work)
+        assert json.loads((work / "level1.pid").read_text()) ["ended"] is False
+    assert os.environ["P8_DEVICE_DETECTOR"] == "mps" and "P8_TRACKER_RESET_FIX" not in os.environ
+    assert os.environ.get("V3_P8_ROOT") == before
+    assert json.loads((work / "level1.pid").read_text())["ended"] is True
+
+
+def test_memory_is_logged_and_stops_the_run_above_12_gb(tmp_path, monkeypatch):
+    p = real_pipe(tmp_path)
+    monkeypatch.setattr(O, "rss_mb", lambda: 1000.0)
+    p.mem("T lv1t0")
+    assert "[rss]" in p.log.read_text() and "1000.0 MB" in p.log.read_text()
+    monkeypatch.setattr(O, "rss_mb", lambda: 12 * 1024 + 1.0)
+    with pytest.raises(O.ProcedureStop, match="resident memory"):
+        p.mem("label lv1t0_s03")
+    assert O.RSS_STOP_MB == 12 * 1024
+
+
+def test_the_scorer_sends_any_exception_to_the_sealed_log_and_leaves_as_a_plain_procedure_failure(
+        tmp_path, monkeypatch, capfd):
+    key = make_key()
+    monkeypatch.setattr(R, "sealed_active", lambda: key)
+
+    class Boom:
+        def __init__(self, *a, **k):
+            raise ValueError("a secret value 4.567")
+    monkeypatch.setattr(O, "RealPipeline", Boom)
+    scorer = O.make_scorer(tmp_path / "root", tmp_path / "work", tmp_path / "m.json", resume=False)
+    with pytest.raises(SystemExit) as e:
+        scorer(key["games"])
+    assert str(e.value) == "procedure failure; see the sealed log" and e.value.__cause__ is None
+    out = capfd.readouterr()
+    assert "4.567" not in out.out + out.err
+    assert "4.567" in (tmp_path / "work" / "logs" / "level1_terminal.log").read_text()
 
 
 def test_progress_only_sends_everything_but_the_say_lines_to_the_log(tmp_path, capfd):
-    import os
     import subprocess
     import sys
     log = tmp_path / "logs" / "t.log"
@@ -599,12 +974,80 @@ def test_progress_only_sends_everything_but_the_say_lines_to_the_log(tmp_path, c
     assert "1.234" in text and "5.6" in text and "7.8" in text
 
 
-def test_the_committed_test_set_is_written_only_at_sealing(tmp_path):
-    src, _ = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+def test_the_development_range_comes_from_both_committed_replay_records(tmp_path):
+    assert O.dev_range(tmp_path) is None
+    for g, ts, lw in (("gsw_bkn_2015", 0.4, 0.8), ("gsw_cha_2016", 0.5, 0.7)):
+        p = tmp_path / O.DEV_RANGE_SOURCES[g]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"game": g, "passes": True, "shares": {"truth_share": ts, "live_wide_share": lw}}))
+    r = O.dev_range(tmp_path)
+    assert r["truth_share"] == [0.4, 0.5] and r["live_wide_share"] == [0.7, 0.8]
+    assert set(r["sources"].values()) == set(O.DEV_RANGE_SOURCES.values())
+    assert not any("hou" in s or "p8_rebaseline" in s for s in r["sources"].values())
+
+
+# ── command line, doors and static rules ────────────────────────────────────────────────────────────────────────────
+def test_the_command_line_has_no_experiment_flag_and_runs_preflight_before_score_once(tmp_path, monkeypatch):
+    src, root, ts, led, work = door_setup(tmp_path)
+    with pytest.raises(SystemExit):
+        O.main(["run", "--experiment", "other", "--testset", str(ts), "--ledger", str(led)])
+    calls = []
+
+    def pre(self):
+        calls.append("preflight")
+        raise SystemExit("preflight refuses")
+    monkeypatch.setattr(O.RealPipeline, "preflight", pre)
+    with pytest.raises(SystemExit, match="preflight refuses"):
+        O.main(["run", "--testset", str(ts), "--ledger", str(led), "--data-root", str(root), "--work", str(work)])
+    assert calls == ["preflight"] and not led.exists()
+    (work / "level1").mkdir(parents=True)
+    (work / "level1" / "chain.jsonl").write_text("x\n")
+    with pytest.raises(SystemExit):
+        O.main(["run", "--testset", str(ts), "--ledger", str(led), "--data-root", str(root), "--work", str(work)])
+    assert not led.exists()
+
+
+def test_preflight_refuses_unset_rulings_and_seal_check_requires_the_ledger_name(tmp_path, monkeypatch):
+    p = real_pipe(tmp_path)
+    monkeypatch.setattr(O, "RULING_X1", None)
+    with pytest.raises(SystemExit, match="rulings"):
+        p.preflight()
+    man = {"ledger_name": "other"}
+    b = json.dumps(man).encode()
+    (tmp_path / "manifest.json").write_bytes(b)
+    p.key = {**p.key, "manifest_sha256": hashlib.sha256(b).hexdigest()}
+    from tools import p8_level1_manifest as M
+    monkeypatch.setattr(M, "current", lambda key, data_root=None: {})
+    s = p.seal_check()
+    assert not s["ok"] and {"ledger_name", "commit", "rulings", "development_range"} <= set(s["problems"])
+
+
+def test_the_key_command_never_writes_the_committed_test_set(tmp_path):
+    src, root = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"games_meta": {}, "arena_homes": {}, "root": str(root), "files": [],
+                                "manifest_sha256": "a" * 64}))
     before = R.TESTSET_FILE.read_bytes()
-    with pytest.raises(SystemExit, match="sealing"):
-        R.add_level1_key(src, R.TESTSET_FILE)
+    for target in (None, str(R.TESTSET_FILE)):
+        with pytest.raises(SystemExit):
+            O.main(["key", "--spec", str(spec)] + (["--testset", target] if target else []))
     assert R.TESTSET_FILE.read_bytes() == before
+
+
+def test_the_orchestrator_is_the_scorer_passed_to_score_once_and_opens_no_door():
+    from tests.test_research_testset import CV_DOORS, CV_TEST_STRINGS, door_call_problems
+    for rel in ("tools/p8_level1_orch.py", "tools/p8_level1_decide.py", "tools/p8_level1_layouts.py",
+                "tools/p8_level1_manifest.py"):
+        text = (REPO / rel).read_text()
+        assert door_call_problems(ast.parse(text), rel) == [] and not [d for d in CV_DOORS if d in text]
+        assert not [s for s in CV_TEST_STRINGS if s in text] and "hou_cle" not in text, rel
+    tree = ast.parse((REPO / "tools/p8_level1_orch.py").read_text())
+    passed = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+              and getattr(n.func, "attr", None) in ("score_once", "resume_once")]
+    assert len(passed) == 2 and all(isinstance(n.args[2], ast.Name) and n.args[2].id == "scorer" for n in passed)
+    pre = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "preflight"
+           and isinstance(n.func.value, ast.Name) and n.func.value.id == "R"]
+    assert len(pre) == 1
 
 
 LEVEL1_ROOT_CALLERS = ("tools/p8_level1_orch.py", "tools/p8_level1_manifest.py")
@@ -612,8 +1055,8 @@ LEVEL1_ROOT_CALLERS = ("tools/p8_level1_orch.py", "tools/p8_level1_manifest.py")
 
 def test_the_sealed_root_is_named_only_by_the_door_and_reached_only_by_the_orchestrator_and_the_manifest():
     """level1_root() is the Level 1 key's data root, defined in the door (tools/research_testset.py). The orchestrator
-    calls it only in main, to hand it to score_once or resume_once as data_root; the manifest only in main, at
-    sealing. No other tool calls it, and neither calls scoring_data_root or names the committed test set."""
+    calls it only in main, to hand it to preflight and score_once or resume_once as data_root; the manifest only in
+    main, at sealing. No other tool calls it, and neither calls scoring_data_root or names the committed test set."""
     users = sorted(str(p.relative_to(REPO)) for d in ("tools", "export") for p in (REPO / d).rglob("*.py")
                    if "level1_root" in p.read_text() and p.name != "research_testset.py")
     assert users == sorted(LEVEL1_ROOT_CALLERS)
@@ -625,3 +1068,55 @@ def test_the_sealed_root_is_named_only_by_the_door_and_reached_only_by_the_orche
         assert where == {"main"}, rel
         text = (REPO / rel).read_text()
         assert "scoring_data_root" not in text and "TESTSET_FILE" not in text and "testset.json" not in text
+
+
+# ── the manifest (section 7) ────────────────────────────────────────────────────────────────────────────────────────
+def test_the_manifest_sections_are_comparable_pin_the_tracked_files_and_hold_nothing_private():
+    from export.schemas import find_private
+    from tools import p8_level1_manifest as M
+    now = {"code": M.code_section(), "constants": M.constants_section(), "machine": M.machine_section(),
+           "models": {"x": "1"}, "libraries": {"python": "3"}, "pbp_sha256": {"g": "1"}}
+    assert M.compare(now, json.loads(json.dumps(now))) == []
+    changed = json.loads(json.dumps(now))
+    changed["constants"]["bars"]["reproj_px_max"] = 11.0
+    changed["models"]["x"] = "2"
+    assert M.compare(now, changed) == ["models.x", "constants.bars"]
+    c = now["constants"]
+    assert c["layouts"] == list(L.LAYOUTS12) and c["decision"]["POOL_BOOT_N"] == 2000
+    assert c["bars"]["mapped_s_min"] == 1500.0 and c["stages"]["T_CAP_S"] == O.T_CAP_S
+    assert "development_range" in c and c["rss_stop_mb"] == O.RSS_STOP_MB
+    assert not find_private(json.dumps(now)) and str(Path.home()) not in json.dumps(now)
+    assert M.LEDGER_REL == str(R.LEDGER_FILE.relative_to(REPO))
+    for path in ("data/harvest/games.json", "reports/research/p8_registry.json", "sportvu/splits.json",
+                 "reports/r23_verification.json", "tools/p8_level1_orch.py", "PLAN.md"):
+        assert not M.allowed(path), path
+    for path in (str(R.TESTSET_FILE.relative_to(REPO)), M.LEDGER_REL, M.MANIFEST_REL, "docs/research/P8_level1_seal.md"):
+        assert M.allowed(path), path
+    assert M.descends_from(M.git("rev-parse", "HEAD").strip()) and not M.descends_from("")
+
+
+def test_sealed_frozen_builds_one_ocr_reader_per_argument_set_and_restores_it(monkeypatch):
+    import sys
+    import types
+    made = []
+
+    class Reader:
+        def __init__(self, *a, **k):
+            made.append((a, k))
+    fake = types.SimpleNamespace(Reader=Reader)
+    monkeypatch.setitem(sys.modules, "easyocr", fake)
+    monkeypatch.setattr(R, "sealed_active", lambda: make_key())
+    with O.sealed_frozen():
+        r1 = fake.Reader(["en"], gpu=False, verbose=False)
+        r2 = fake.Reader(["en"], gpu=False, verbose=False)
+        r3 = fake.Reader(["en"], gpu=True, verbose=False)
+    assert r1 is r2 and r3 is not r1 and len(made) == 2
+    assert fake.Reader is Reader
+
+
+def test_the_archive_recheck_uses_gits_blob_id(tmp_path):
+    import subprocess
+    p = tmp_path / "x.7z"
+    p.write_bytes(b"\x37\x7a\xbc\xaf some archive bytes" * 100)
+    want = subprocess.run(["git", "hash-object", str(p)], capture_output=True, text=True, check=True).stdout.strip()
+    assert O.git_blob_sha1(p) == want
