@@ -1,0 +1,18 @@
+{
+ "game": "gsw_cha_2016",
+ "windows": 73,
+ "stored_windows": 73,
+ "windows_differ": [],
+ "rows_differ": [],
+ "passes": true,
+ "shares": {
+  "truth_share": 0.1878185689399316,
+  "live_wide_share": 0.8961053969721484,
+  "counts": {
+   "truth_frames": 15499,
+   "testable": 2911,
+   "live_s": 1730.6,
+   "live_wide_s": 1550.8
+  }
+ }
+}
