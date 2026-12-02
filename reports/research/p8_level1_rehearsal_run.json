@@ -44,5 +44,125 @@
   "resumed_at": "2026-12-02T11:58:54+00:00",
   "status": "scored",
   "released": true
+ },
+ "measurements": {
+  "note": "measured after the run from its chain ticks, the sealed pipeline log and the build files' times; nothing in the run changed",
+  "active_lock_s_per_stage": {
+   "T": 17660.6,
+   "builds": 8488.4,
+   "score": 423.3
+  },
+  "active_lock_s_per_step": {
+   "identity": 0.0,
+   "prepare": 4.5,
+   "layout": 257.2,
+   "sync": 2540.4,
+   "direction": 1719.3,
+   "mirror": 24.9,
+   "label": 11264.8,
+   "fit (multipool v1)": 1849.5,
+   "accept_ab": 0.0,
+   "rebuild": 8325.0,
+   "check_c": 163.4,
+   "score": 423.3
+  },
+  "label_builds": {
+   "windows": 83,
+   "sections": 11,
+   "processed_frames": 20644,
+   "active_s_per_window": 135.7,
+   "s_per_processed_frame": 0.546,
+   "median_s_between_windows": 102.8,
+   "per_section_windows_and_wall_s": {
+    "s00": [
+     9,
+     995
+    ],
+    "s01": [
+     12,
+     1540
+    ],
+    "s02": [
+     7,
+     1126
+    ],
+    "s03": [
+     10,
+     1231
+    ],
+    "s04": [
+     5,
+     951
+    ],
+    "s05": [
+     8,
+     1565
+    ],
+    "s06": [
+     6,
+     970
+    ],
+    "s07": [
+     7,
+     1322
+    ],
+    "s08": [
+     6,
+     399
+    ],
+    "s09": [
+     6,
+     704
+    ],
+    "s10": [
+     7,
+     456
+    ]
+   }
+  },
+  "r23_rebuilds": {
+   "windows": 83,
+   "processed_frames": 20644,
+   "active_s_per_window": 100.3,
+   "s_per_processed_frame": 0.403,
+   "median_s_between_windows": 77.0,
+   "note": "section s00 was built twice: 651 wall s before the planned stop (not counted as active, no tick after its start) and 169 s after the resume"
+  },
+  "memory": {
+   "lock_peak_gb": {
+    "F3 run": 1.2,
+    "F3 resume": 1.4
+   },
+   "lock_peak_meaning": "export.heavy reports max(RUSAGE_SELF, RUSAGE_CHILDREN) ru_maxrss: the largest single process's peak, not the process tree's concurrent sum",
+   "orchestrator_in_process_peak_mb": 823,
+   "process_tree_sampled": false,
+   "why_not": "the ask to sample the tree with ps arrived after the run had ended; the tree sum is bounded by the orchestrator's peak plus the largest child's (one build child at a time): at most about 2.2 GB"
+  }
+ },
+ "disclosed_differences": [
+  {
+   "what": "step_fit's GSW gold-key paint check did not run (paint_check False); D202's truth for gsw_bkn_2015 had it",
+   "why": "tools.p8_frozen.step_fit turns it on when games_meta home is GSW or the tag is an R1.3 tag; the rehearsal key's games_meta has no home and its tag lv1t1 is not an R1.3 tag",
+   "effect": "the fit result, labels and A, B and C values still equal D202's record (accepted 2984, regions 1396/51/1537, reprojection 5.37 px)"
+  }
+ ],
+ "sealed_games_paint_check": {
+  "source": "game ids only: testset.json broadcast_cv_2015_16 games and p8_level1_identity.json admitted; no S1 data opened",
+  "games": 5,
+  "homes": [
+   "LAC",
+   "LAL",
+   "MIA",
+   "TOR"
+  ],
+  "any_gsw_home": false,
+  "r13_tag_possible": false,
+  "r13_tags": [
+   "gsw_bkn_2015",
+   "gsw_cha_2016",
+   "gsw_ind_2016",
+   "gsw_sac_2015"
+  ],
+  "conclusion": "no sealed game is a GSW home game and the sealed tags (lv1tN) are not R1.3 tags, so the paint check is off for the sealed run for the same reason; to be rechecked on the sealed key's games_meta at sealing"
  }
 }
