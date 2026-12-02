@@ -1,0 +1,72 @@
+{
+ "rehearsal": "seal v4.1 section 6 F (0)",
+ "rows": [
+  {
+   "video": "5ehjglPdY2g",
+   "tag": "gsw_bkn_2015",
+   "true_game": "11.14.2015.BKN.at.GSW",
+   "status": "confirmed",
+   "confirmed": "11.14.2015.BKN.at.GSW",
+   "ok": true,
+   "moments": [
+    {
+     "moment": 0.25,
+     "games": [
+      "11.14.2015.BKN.at.GSW"
+     ],
+     "frames": 8
+    },
+    {
+     "moment": 0.5,
+     "games": [
+      "11.14.2015.BKN.at.GSW"
+     ],
+     "frames": 8
+    },
+    {
+     "moment": 0.75,
+     "games": [
+      "11.14.2015.BKN.at.GSW"
+     ],
+     "frames": 8
+    }
+   ],
+   "candidates": 2
+  },
+  {
+   "video": "CVFO7eUrTL8",
+   "tag": "nyk_bos_2016",
+   "true_game": "01.12.2016.BOS.at.NYK",
+   "status": "confirmed",
+   "confirmed": "01.12.2016.BOS.at.NYK",
+   "ok": true,
+   "moments": [
+    {
+     "moment": 0.25,
+     "games": [
+      "01.12.2016.BOS.at.NYK"
+     ],
+     "frames": 8
+    },
+    {
+     "moment": 0.5,
+     "games": [
+      "01.12.2016.BOS.at.NYK"
+     ],
+     "frames": 8
+    },
+    {
+     "moment": 0.75,
+     "games": [
+      "01.12.2016.BOS.at.NYK"
+     ],
+     "frames": 8
+    }
+   ],
+   "candidates": 2
+  }
+ ],
+ "passes": true,
+ "why": [],
+ "commit": "1930a969ed773b01aa5632869d85d07c09e17b00"
+}
