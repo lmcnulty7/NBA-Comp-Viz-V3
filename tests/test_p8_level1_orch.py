@@ -38,9 +38,10 @@ def extra(i=0):
     return {"window": f"w{i}", "truth_frames": 10, "testable": 5, "live_s": 20.0, "live_wide_s": 10.0}
 
 
-def make_key(games=FAKE_GAMES, homes=FAKE_HOMES, manifest="m" * 64, identity="d85_selection"):
+def make_key(games=FAKE_GAMES, homes=FAKE_HOMES, manifest="m" * 64, identity="d85_selection", min_arenas=2):
     tags = {g: f"lv1t{i}" for i, g in enumerate(sorted(games))}
     return {"games": sorted(games), "tags": tags, "arena_homes": homes, "manifest_sha256": manifest,
+            "min_arenas": min_arenas,
             "video_ids": {g: f"vid{i}" for i, g in enumerate(sorted(games))},
             "games_meta": {t: {"sportvu": g, "video_id": f"vid{i}", "identity": identity}
                            for i, (g, t) in enumerate(sorted(tags.items()))}}
@@ -315,7 +316,7 @@ def temp_testset(tmp_path, key_src=None, name="testset.json"):
     return p
 
 
-def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 64):
+def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 64, min_arenas=2):
     root = tmp_path / "root"
     files = []
     for g in games:
@@ -324,7 +325,7 @@ def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 6
             (root / rel).write_bytes(hashlib.sha256((g + rel).encode()).digest())
             files.append(rel)
     meta = {g: {"tag": f"lv1t{i}", "video_id": f"vidx{i}", "identity": identity} for i, g in enumerate(sorted(games))}
-    return R.build_level1_key(meta, homes, root, files, manifest), root
+    return R.build_level1_key(meta, homes, root, files, manifest, min_arenas), root
 
 
 def test_the_original_key_stays_at_4_games_and_has_no_level1_source_yet():
@@ -786,7 +787,7 @@ def test_the_seal_check_runs_on_every_start_and_a_failure_is_never_checkpointed(
 
 
 def test_the_rehearsal_judges_itself_with_the_tolerances_written_in_section_6(tmp_path):
-    key = make_key(games=FAKE_GAMES[:1], homes={"arena_x": ["QXA"]}, identity="by_hand_rehearsal")
+    key = make_key(games=FAKE_GAMES[:1], homes={"arena_x": ["QXA"]}, identity="by_hand_rehearsal", min_arenas=1)
     tag = key["tags"][FAKE_GAMES[0]]
     good = [win(errs=[1.6] * 8 + [3.4, 3.5], cov=(99, 100)) for _ in range(6)]
     summary, _, _ = run(tmp_path / "ok", {tag: {"wins": good}}, key=key)
@@ -1085,9 +1086,10 @@ def test_the_manifest_sections_are_comparable_pin_the_tracked_files_and_hold_not
     assert not find_private(json.dumps(now)) and str(Path.home()) not in json.dumps(now)
     assert M.LEDGER_REL == str(R.LEDGER_FILE.relative_to(REPO))
     for path in ("data/harvest/games.json", "reports/research/p8_registry.json", "sportvu/splits.json",
-                 "reports/r23_verification.json", "tools/p8_level1_orch.py", "PLAN.md"):
+                 "reports/r23_verification.json", "tools/p8_level1_orch.py", "PLANS.md"):
         assert not M.allowed(path), path
-    for path in (str(R.TESTSET_FILE.relative_to(REPO)), M.LEDGER_REL, M.MANIFEST_REL, "docs/research/P8_level1_seal.md"):
+    for path in (str(R.TESTSET_FILE.relative_to(REPO)), M.LEDGER_REL, M.MANIFEST_REL, "docs/research/P8_level1_seal.md",
+                 "PLAN.md"):
         assert M.allowed(path), path
     assert M.descends_from(M.git("rev-parse", "HEAD").strip()) and not M.descends_from("")
 
@@ -1117,3 +1119,41 @@ def test_the_archive_recheck_uses_gits_blob_id(tmp_path):
     p.write_bytes(b"\x37\x7a\xbc\xaf some archive bytes" * 100)
     want = subprocess.run(["git", "hash-object", str(p)], capture_output=True, text=True, check=True).stdout.strip()
     assert O.git_blob_sha1(p) == want
+
+
+def test_the_committed_key_pins_min_arenas_2_and_only_a_temporary_rehearsal_key_may_use_1(tmp_path, monkeypatch):
+    assert R.LEVEL1_MIN_ARENAS == 2
+    with pytest.raises(SystemExit, match="min_arenas"):                 # 1 needs a rehearsal key
+        built_key(tmp_path / "a", FAKE_GAMES, FAKE_HOMES, min_arenas=1)
+    src, _ = built_key(tmp_path / "b", FAKE_GAMES[:1], {"arena_x": ["QXA"]}, identity="by_hand_rehearsal",
+                       min_arenas=1)
+    temp = temp_testset(tmp_path, src, "temp.json")
+    assert R._load(temp)["sources"][R.LEVEL1]["min_arenas"] == 1        # a temporary rehearsal key: allowed
+    for value in (1, 3, 0, None):
+        bad = json.loads(json.dumps(src))
+        bad["min_arenas"] = value
+        bad["key_sha256"] = R.level1_seal_hash(bad)
+        committed = temp_testset(tmp_path, bad, f"committed_{value}.json")
+        monkeypatch.setattr(R, "TESTSET_FILE", committed)
+        with pytest.raises(SystemExit, match="min_arenas"):
+            R._load()
+    good, _ = built_key(tmp_path / "c", FAKE_GAMES, FAKE_HOMES)
+    monkeypatch.setattr(R, "TESTSET_FILE", temp_testset(tmp_path, good, "committed_good.json"))
+    assert R._load()["sources"][R.LEVEL1]["min_arenas"] == 2
+    edited = json.loads(json.dumps(good))
+    edited["min_arenas"] = 1                                            # sealed: an edit breaks key_sha256 too
+    assert R.level1_problem(edited) is not None
+
+
+def test_the_run_must_live_in_a_dedicated_worktree_on_a_detached_head(tmp_path):
+    from tools import p8_level1_manifest as M
+    wt = tmp_path / "nba-v3-worktrees" / "level1-run"
+    main = tmp_path / "Documents" / "project"
+    assert M.worktree_verdict(wt, main, True, True, ["PLAN.md", "docs/x.md", M.LEDGER_REL]) == []
+    assert any("dedicated" in p for p in M.worktree_verdict(main, main, True, True, []))
+    assert any("dedicated" in p for p in M.worktree_verdict(tmp_path / "elsewhere", main, True, True, []))
+    assert any("detached" in p for p in M.worktree_verdict(wt, main, False, True, []))
+    assert any("descend" in p for p in M.worktree_verdict(wt, main, True, False, []))
+    assert any("allowlist" in p for p in M.worktree_verdict(wt, main, True, True, ["tools/p8_level1_orch.py"]))
+    here = M.worktree_problems(M.git("rev-parse", "HEAD").strip())
+    assert any("detached" in p for p in here)                           # this branch checkout is not a run worktree

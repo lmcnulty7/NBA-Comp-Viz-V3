@@ -5,6 +5,9 @@ and 7). Written and tested; it runs on the sealed key only after the rehearsal, 
     <frozen CV python> -m tools.p8_level1_orch resume [same]
     python3 -m export.heavy --name "p8 level1 s1" -- <one of the above>       (one lock job for the whole run)
 
+The run lives in a dedicated worktree under nba-v3-worktrees, on a detached HEAD at the manifest's commit (or a
+descendant that changes only allowlisted paths); its ledger entry is merged after the release (seal v4.1).
+
 Before score_once writes its "started" entry, main runs every precondition through research_testset.preflight: the
 environment, the interpreter and its imports, the workspace outside the repository and DATA_ROOT, the 12 layouts, the
 workspace paths, the CV guard on the tags, the rulings, the process lock and the full seal check. Then the whole
@@ -88,7 +91,6 @@ POWER_NOTE = ("Power and what S1 can support: docs/research/P8_level1_seal.md se
 REHEARSAL_TOL = {"position_p50_ft": (1.593, 0.10), "position_p90_ft": (3.430, 0.25)}
 REHEARSAL_COVERAGE_MIN = 0.95
 REHEARSAL_REGISTERED_LAYOUT = "csn_ba16_720"
-GATE_MIN_ARENAS = 2                      # D227 (2); the rehearsal's one-game key (identity by hand) uses 1
 # The development range printed beside the truth share and live-wide share (D202's current truths of the two pooled
 # GSW development games, measured by the rehearsal's replay of their stored D202 artifacts and committed there)
 REPLAY_GAMES = ("gsw_bkn_2015", "gsw_cha_2016")
@@ -248,7 +250,7 @@ class Run:
         self.tag = dict(key["tags"])
         meta = key["games_meta"].values()
         self.rehearsal = bool(meta) and all(m.get("identity") == "by_hand_rehearsal" for m in meta)
-        self.gate_min = 1 if self.rehearsal else GATE_MIN_ARENAS
+        self.gate_min = int(key["min_arenas"])          # pinned in the key: 2 (1 only for the rehearsal key)
         self.arena = {g: arena_of(g, key["arena_homes"]) for g in self.games}
 
     def say(self, what: str) -> None:
@@ -464,9 +466,9 @@ class Run:
             "layouts": {"frozen_12_in_order": list(LAYOUTS12), "rule": RULE},
             "printed_level2": "missed rate and matched share, disclosed as a partial Level 2 release (D229, G (i))",
             "rulings": dict(RULINGS),
-            "disclosures": [LABEL_KILL_NOTE] + ([ERROR_NOTE] if "not measured: error" in status.values() else []) + (["the rehearsal's identity was set by hand for the development video"]
-                                                if any(m.get("identity") == "by_hand_rehearsal" for m in meta.values())
-                                                else []),
+            "disclosures": ([LABEL_KILL_NOTE] + ([ERROR_NOTE] if "not measured: error" in status.values() else [])
+                            + (["the rehearsal's identity was set by hand for the development video"]
+                               if self.rehearsal else [])),
             "level2_file": "level2_held_back.json", "level2_sha256": sha256_bytes(l2_bytes),
             "manifest_sha256": self.key["manifest_sha256"], "power": POWER_NOTE}
         if self.rehearsal:
@@ -716,7 +718,7 @@ class RealPipeline:
             raise SystemExit(f"{WHO}: another orchestrator process holds this workspace")
         self.P = F.install_paths(self.work)
         refuse_cv_test(list(self.meta), WHO)
-        s = self.seal_check()
+        s = self.seal_check()                     # includes the dedicated-worktree check
         if not s["ok"]:
             raise SystemExit(f"{WHO}: the seal check fails before the run: {s['problems']}")
 
@@ -761,6 +763,7 @@ class RealPipeline:
         if man.get("ledger_name") != EXPERIMENT:
             problems.append("ledger_name")
         problems += M.compare(man, M.current(self.key))
+        problems += M.worktree_problems(man.get("built_at_commit") or "")
         if not M.descends_from(man.get("built_at_commit") or ""):
             problems.append("commit")
         blobs = (man.get("set") or {}).get("archive_git_blob_sha1") or {}

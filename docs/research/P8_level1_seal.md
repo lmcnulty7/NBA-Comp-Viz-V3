@@ -377,10 +377,21 @@ chain's genesis record.
 checkpoint; a failure is never checkpointed. It checks that:
 - the manifest's sha256 is the key's, and its ledger name is level1_s1;
 - HEAD descends from the manifest's commit;
-- every tracked file hashes as pinned, except the test set, the ledger, the manifest and docs/ (so the frozen
+- every tracked file hashes as pinned, except the test set, the ledger, the manifest, docs/ and PLAN.md (so the frozen
   registries are covered);
+- the run is in a dedicated worktree (below);
 - the models, constants, libraries, machine and play-by-play match;
 - each game's SportVU archive has the git blob the manifest records.
+
+**A dedicated worktree.** The lead adds D lines to PLAN.md and merges other branches during a run of 25 to 42 lock
+hours, so the sealed run never runs from the main checkout. The run and its ledger write live in a worktree of their
+own under nba-v3-worktrees. That worktree is on a detached HEAD at the manifest's commit, or at a descendant whose
+changes from it are all in the allowlist. Preflight and the seal check at every start refuse anything else. The
+ledger entry and the run's committed records are merged into v4-research after the release.
+
+**min_arenas in the key.** The futility gate's arena count is pinned in the key and sealed by key_sha256. The
+committed key must hold 2 (D227 (2)), and any other value is refused when the test set is loaded. Only a temporary
+key whose every identity is set by hand for the rehearsal may hold 1, and the rehearsal's summary prints it.
 
 **The release in the ledger.** Every chain record's count and head go into the ledger entry. Before anything is
 printed, the release (the result's and the Level 2 file's sha256, the chain head) is written into the chain and into
@@ -400,7 +411,6 @@ reports/research/p8_level1_rehearsal_replay_gsw_bkn_2015.json and ..._gsw_cha_20
 [min, max] over the two. It exists only after both replays pass, and the manifest and the seal check require it.
 
 **Other mechanics fixed by the review.**
-- The rehearsal's one-game key passes the futility gate with 1 arena. The sealed key needs 2, as section 4 says.
 - Caps count from each stage's dated start record, across a resume. A stage whose steps all finished keeps its
   outcome. Caps and kills read "not measured"; a B fail or an identity fail reads unused.
 - The checkpoints of T and the builds hash the files later stages read, rechecked before those stages.

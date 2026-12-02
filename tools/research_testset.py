@@ -60,7 +60,7 @@ REQUIRED_KEYS[PBP] = ("files_sha256", "pins_sha256")
 # pinned files and the signed manifest's sha256. Its files are hashed by score_once under level1_root().
 LEVEL1 = "broadcast_cv_2015_16_level1"
 REQUIRED_KEYS[LEVEL1] = ("files_sha256", "pins_sha256", "video_ids", "video_pins_sha256", "arena_homes",
-                         "arena_homes_sha256", "tags", "games_meta", "manifest_sha256", "key_sha256")
+                         "arena_homes_sha256", "tags", "games_meta", "manifest_sha256", "min_arenas", "key_sha256")
 LEVEL1_ROOT_ENV = "V3_P8_TEST_ROOT"
 # the tracked files the sealing (the key) and score_once (the ledger) change: the Level 1 manifest leaves them out of its
 # pin of every tracked file (tools.p8_level1_manifest.CODE_ALLOW), without opening them
@@ -117,15 +117,16 @@ def _load(path=None) -> dict:
             if key in src and (not src.get(seal) or map_hash(src[key]) != src[seal]):
                 raise SystemExit(f"{name}: {key} does not match {seal}; the test set was edited")
         if name == LEVEL1:
-            bad = level1_problem(src, data["sources"].get(BROADCAST_CV))
+            committed = Path(path or TESTSET_FILE).resolve() == Path(TESTSET_FILE).resolve()
+            bad = level1_problem(src, data["sources"].get(BROADCAST_CV), committed)
             if bad:
                 raise SystemExit(f"{name}: {bad}; the test set was edited")
     return data
 
 
 def level1_seal_hash(src: dict) -> str:
-    """The sha256 of the Level 1 key's tags, games_meta and manifest_sha256 (canonical JSON)."""
-    body = {k: src.get(k) for k in ("tags", "games_meta", "manifest_sha256")}
+    """The sha256 of the Level 1 key's tags, games_meta, manifest_sha256 and min_arenas (canonical JSON)."""
+    body = {k: src.get(k) for k in ("tags", "games_meta", "manifest_sha256", "min_arenas")}
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -135,12 +136,16 @@ def level1_files(game: str) -> tuple:
     return (f"video/{game}.mp4", f"sportvu/{game}.7z", f"sportvu/{game}_moments.json")
 
 
-def level1_problem(src: dict, cv_src: dict | None = None):
+LEVEL1_MIN_ARENAS = 2       # the futility gate of the sealed key (D227 (2)); 1 only for the rehearsal's one-game key
+
+
+def level1_problem(src: dict, cv_src: dict | None = None, committed: bool = False):
     """Why a Level 1 key is not whole, or None: its games, video ids and tags name the same games, games_meta is keyed
     by the tags; every tag matches LEVEL1_TAG and is neutral (no CV test hit for the tag or a window clip named after
     it, so the build child's guard passes without the lift); every game sits in one of its arenas, has an identity of
-    LEVEL1_IDENTITY, no "layout" field, and its files pinned (level1_files); key_sha256 seals tags, games_meta and the
-    manifest."""
+    LEVEL1_IDENTITY, no "layout" field, and its files pinned (level1_files); min_arenas (the futility gate) is
+    LEVEL1_MIN_ARENAS, or 1 for a key whose every game's identity is set by hand for the rehearsal, and always
+    LEVEL1_MIN_ARENAS in the committed test set; key_sha256 seals tags, games_meta, the manifest and min_arenas."""
     games = sorted(src.get("games") or [])
     tags = src.get("tags") or {}
     if sorted(src.get("video_ids") or {}) != games or sorted(tags) != games:
@@ -160,6 +165,9 @@ def level1_problem(src: dict, cv_src: dict | None = None):
             return f"a game's identity is not one of {LEVEL1_IDENTITY}"
         if m.get("identity") == "record" and not m.get("identity_record_sha256"):
             return "an identity record is named without its sha256"
+    rehearsal = bool(meta) and all(m.get("identity") == "by_hand_rehearsal" for m in meta.values())
+    if src.get("min_arenas") not in ((LEVEL1_MIN_ARENAS, 1) if rehearsal and not committed else (LEVEL1_MIN_ARENAS,)):
+        return f"min_arenas must be {LEVEL1_MIN_ARENAS}" + ("" if committed else " (1 only for a rehearsal key)")
     pins = src.get("files_sha256") or {}
     if any(f not in pins for g in games for f in level1_files(g)):
         return "files_sha256 does not cover every game's video, archive and moments"
@@ -171,7 +179,8 @@ def level1_problem(src: dict, cv_src: dict | None = None):
     return None
 
 
-def build_level1_key(games_meta: dict, arena_homes: dict, root, files: list, manifest_sha256: str) -> dict:
+def build_level1_key(games_meta: dict, arena_homes: dict, root, files: list, manifest_sha256: str,
+                     min_arenas: int = LEVEL1_MIN_ARENAS) -> dict:
     """The Level 1 key (seal v4 section 7) from games_meta {game id: {"tag", "video_id", "identity", ...}}, the arenas
     {arena: [home codes]}, and the files under root (relative paths) whose sha256 are pinned. Hashes every file; writes
     nothing. Used only at sealing (by the lead) and by tests on temporary files."""
@@ -190,7 +199,8 @@ def build_level1_key(games_meta: dict, arena_homes: dict, root, files: list, man
         pins[rel] = sha256_file(root / rel)
     src = {"games": games, "sha256": list_hash(games), "video_ids": videos, "video_pins_sha256": map_hash(videos),
            "arena_homes": arena_homes, "arena_homes_sha256": map_hash(arena_homes), "tags": tags, "games_meta": meta,
-           "files_sha256": pins, "pins_sha256": map_hash(pins), "manifest_sha256": manifest_sha256}
+           "files_sha256": pins, "pins_sha256": map_hash(pins), "manifest_sha256": manifest_sha256,
+           "min_arenas": min_arenas}
     src["key_sha256"] = level1_seal_hash(src)
     bad = level1_problem(src)
     if bad:

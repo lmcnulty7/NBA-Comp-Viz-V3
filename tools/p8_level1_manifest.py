@@ -35,9 +35,11 @@ WHO = "tools.p8_level1_manifest"
 LEDGER_REL = "reports/research/scoring_ledger.json"      # score_once's ledger: changed by the run itself
 MANIFEST_REL = "reports/research/p8_level1_manifest.json"
 # Tracked files that may change between the manifest's commit and the run: the test set (the key is written after the
-# manifest) and the ledger (research_testset.LEVEL1_CHANGING), the manifest itself and docs/. Every other tracked file is pinned (code, registries such as
+# manifest) and the ledger (research_testset.LEVEL1_CHANGING), the manifest itself, docs/ and PLAN.md (the lead adds D
+# lines and merges other branches in the main checkout during the run, which lives in its own worktree). Every other tracked file is pinned (code, registries such as
 # data/harvest/games.json, reports/research/p8_registry.json, sportvu/splits.json, reports/r23_verification.json).
-CODE_ALLOW = (*LEVEL1_CHANGING, MANIFEST_REL, "docs/")
+CODE_ALLOW = (*LEVEL1_CHANGING, MANIFEST_REL, "docs/", "PLAN.md")
+WORKTREES_DIR = "nba-v3-worktrees"       # the run lives in a dedicated worktree there, never the main checkout (D44)
 COMPARED = ("code", "models", "constants", "libraries", "machine", "pbp_sha256")
 IDENTITY_RECORDS = ("reports/research/p8_level1_identity.json", "reports/research/p8_level1_identity_candidates.json")
 REPO_MODELS = ("models/player_detector.pt", "models/court_grid_snapped.pt", "models/thresholds.json")
@@ -75,6 +77,31 @@ def code_section() -> dict:
     return {"tracked_sha256": hashlib.sha256(json.dumps(blobs, sort_keys=True).encode()).hexdigest(),
             "files": len(blobs), "allowlist": list(CODE_ALLOW), "orchestrator_blob": blobs.get("tools/p8_level1_orch.py"),
             "decision_blob": blobs.get("tools/p8_level1_decide.py"), "layouts_blob": blobs.get("tools/p8_level1_layouts.py")}
+
+
+def worktree_verdict(repo: Path, main: Path | None, detached: bool, descends: bool, changed: list) -> list:
+    """Pure: why this checkout may not hold the sealed run. It must be a dedicated worktree under nba-v3-worktrees,
+    not the main checkout, on a detached HEAD at the manifest's commit or a descendant whose changes from it are all
+    allowlisted paths."""
+    out = []
+    if WORKTREES_DIR not in Path(repo).resolve().parts or (main and Path(repo).resolve() == Path(main).resolve()):
+        out.append("worktree: not a dedicated worktree under nba-v3-worktrees")
+    if not detached:
+        out.append("worktree: HEAD is not detached")
+    if not descends:
+        out.append("worktree: HEAD does not descend from the manifest's commit")
+    bad = [p for p in changed if not allowed(p)]
+    if bad:
+        out.append(f"worktree: {len(bad)} path(s) changed since the manifest's commit outside the allowlist")
+    return out
+
+
+def worktree_problems(built_at_commit: str) -> list:
+    """worktree_verdict for this checkout."""
+    detached = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=REPO, capture_output=True).returncode != 0
+    ok = descends_from(built_at_commit)
+    changed = git("diff", "--name-only", built_at_commit, "HEAD").split() if ok else []
+    return worktree_verdict(REPO, main_checkout(), detached, ok, changed)
 
 
 def descends_from(commit: str) -> bool:
