@@ -123,3 +123,39 @@ A game admitted here but failing stage T later is "not measured" under the seal'
 - **The remaining video:** 5ehjglPdY2g, the gsw_bkn_2015 re-upload. It is on the committed list only because the
   development guard names the registered upload alone (a gap reported to the lead). It is a development video, not a
   test video, and it cannot be admitted, since BKN at GSW is not among its meetings.
+
+## 6. Dated note: the guard gap, the compiled record and the yield (2026-12-01, the lead's decision)
+
+- **The cap stop:** run 1 stopped at its 150-minute cap after 24 of the 25 "ok" videos (section 5).
+- **Run 2:** it had already run when this decision arrived (392 lock s). It checked the one remaining video,
+  5ehjglPdY2g, and rejected it.
+- **The guard gap and its fix (f4055460):**
+  - refuse() named development videos only through dev_games(), which holds each game's registered upload. So
+    5ehjglPdY2g, the gsw_bkn_2015 re-upload listed under a D85-arena game, reached the committed list.
+  - The guard now also refuses Track A's confirmed uploads (the workspace's identity records with status confirmed,
+    P8_step0.md) and P8_FEASIBILITY.md's known re-uploads. A test checks that 5ehjglPdY2g is refused.
+- **The record (7eb46200, reports/research/p8_level1_identity.json):**
+  - It is compiled by the record command from the stored identity.json files only, with no network and no re-run.
+    It uses only files that are whole and match their committed row.
+  - 5ehjglPdY2g is marked "excluded: development re-upload (guard fix, 2026-12-01)", not by its run 2 verdict. It
+    could not have been admitted (BKN at GSW is not among its meetings), so admission over the other 24 equals
+    admission over the full eligible set.
+  - admit_order was applied once.
+  - **No admission rule changed after any result was seen.** Only the cap, the chunking and this guard changed, and the
+    guard can only remove a development video.
+- **The result:** 1 confirmed and admitted (11.22.2015 TOR at LAC, Staples), 23 rejected, 1 excluded.
+- **Why 1 of 24 is low,** from a read-only breakdown of the 23 rejections' stored moments (it changes no verdict):
+
+  | Reason | Videos |
+  |---|---|
+  | frames read, but no meeting matched at any moment | 18 |
+  | one meeting matched at only 1 or 2 moments | 3 |
+  | different meetings matched at different moments | 2 |
+  | no frames read | 0 |
+
+  - Every rejected video was downloaded and read, so this is not a download failure.
+  - Most read frames that matched no meeting of the listed teams. That is the pattern Track A found: 51 of its 57
+    rejected videos matched no candidate at any moment, and one spot check found another season (P8_step0.md).
+  - S1's games are not among the meetings (section 3), so an upload of an S1 game would also land in that row.
+  - Whether these videos are other seasons, other games, S1 uploads or unreadable scorebugs is not separated here.
+    Separating it would mean reading more, which this pass does not do.

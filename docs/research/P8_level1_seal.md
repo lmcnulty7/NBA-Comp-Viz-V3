@@ -50,8 +50,13 @@ followed the second review; v2 is 164d778e and v1 is 4934a890.
 
 - **S1 (recommended):** the four D85 games in three arenas, scored for Level 1 rows only (D227 (1)). Their Level 2
   rows are computed and held back (section 4, G).
-- **Enlargement:** the identity pass (docs/research/P8_level1_identity.md v2). It can add at most 5 games, MIA +1, TOR
-  +2 and Staples +2, so with S1 at most 9 games.
+- **Enlargement:** the identity pass (docs/research/P8_level1_identity.md v2). It could add at most 5 games, MIA +1,
+  TOR +2 and Staples +2.
+  - **Result (reports/research/p8_level1_identity.json, 7eb46200):** 1 admitted, 11.22.2015 TOR at LAC for Staples. 23
+    were rejected and 1 development re-upload was excluded by the guard fix.
+  - The enlarged set is 5 games in 3 arenas: MIA 2, TOR 1, Staples 2. Toronto gains nothing.
+  - The yield is low (1 of 24) mostly because 18 of the 23 rejected videos read frames that matched no meeting at any
+    moment, as Track A's rejections did (identity design, section 6).
   - Admitted games can live only in the new sealed key (section 6): tests/test_research_testset.py pins the original
     broadcast_cv_2015_16 key to exactly 4 games, and that test is not changed.
 - **Not in any sealed set:** hou_cle_2016 (reserved, D203; its rows are quoted only as a forecast), the spent games

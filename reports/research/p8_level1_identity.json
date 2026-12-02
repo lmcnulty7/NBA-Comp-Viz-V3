@@ -1,11 +1,12 @@
 {
- "what": "P8 Level 1 identity pass (docs/research/P8_level1_identity.md); identity only, no position, truth or score",
+ "what": "P8 Level 1 identity pass (docs/research/P8_level1_identity.md); identity only, no position, truth or score; compiled from the stored identity.json files, no network and no re-run",
  "date": "2026-12-01",
  "list_sha256": "0235fb9d086cc552072b0d130c1cb7396f5506f37ee3e0893093320ff570ded3",
- "videos_checked": 25,
+ "rows": 25,
  "decisions": {
   "confirmed_admissible": 1,
-  "rejected": 24
+  "excluded: development re-upload (guard fix, 2026-12-01)": 1,
+  "rejected": 23
  },
  "admitted": [
   [
@@ -13,9 +14,38 @@
    "5m_ztq_lhHI"
   ]
  ],
+ "rejection_reasons_read_only": {
+  "different_meetings_at_different_moments": 2,
+  "frames_but_no_meeting_hit": 18,
+  "one_meeting_hit_at_only_1_or_2_moments": 3
+ },
+ "per_video": {
+  "fPg_s7An-Go": "rejected",
+  "D8VXzvpWSvo": "rejected",
+  "mqMufOzz7Ek": "rejected",
+  "QIEVYvOfeaM": "rejected",
+  "AodyvH42Ouk": "rejected",
+  "Rzii5BfDqUk": "rejected",
+  "v5rSHRdq9O8": "rejected",
+  "OnG_h2kj4Wo": "rejected",
+  "QXNULYlQ35w": "rejected",
+  "OXZUVUSUDq8": "rejected",
+  "YhJDJK7Hlpk": "rejected",
+  "xVJuWmOmwEA": "rejected",
+  "fZw61AhNvL8": "rejected",
+  "Rjhf4b5C3Bg": "rejected",
+  "_mvhhHNNbcs": "rejected",
+  "BV1NMss6GEVy": "rejected",
+  "bCh-r-zP8eo": "rejected",
+  "DYm2F_JoVRg": "rejected",
+  "Cn0H30KHvUY": "rejected",
+  "BVSGOK5Dgmk": "rejected",
+  "uxUTbEFu840": "rejected",
+  "5m_ztq_lhHI": "confirmed_admissible",
+  "Dv7S1xyo8DE": "rejected",
+  "LV69VHuMNaA": "rejected",
+  "5ehjglPdY2g": "excluded: development re-upload (guard fix, 2026-12-01)"
+ },
  "cap_per_arena": 3,
- "seconds": 391.2,
- "runs": 2,
- "resumed": 24,
- "checked_this_run": 1
+ "runs": "run 1 (cap at 24), run 2 (the remaining video), then this compilation"
 }
