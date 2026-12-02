@@ -381,13 +381,14 @@ class Run:
     def attempt(self, where: str, fn):
         """-> ("ok", value) | ("stop", StageStop) | ("error", text). A non-kill error is logged to the sealed log and
         retried; when two in a row are the same (type and message) the step reads "not measured: error" (ruling X1
-        (a), D230), else a third attempt runs and then X1 applies. A guard or registry exit is a procedure stop."""
+        (a), D230), else a third attempt runs and then X1 applies. A guard or registry exit is a procedure stop. An
+        OSError is never X1 within one process: a second OSError here (the same or another), or ending on one, is a
+        procedure stop; X1 for an OSError comes only from the same one at this step in a later process. The "ok"
+        record is written after the step returned, outside the try."""
         errors, oserr = [], None
         for _ in range(MAX_ATTEMPTS):
             try:
                 v = fn()
-                self.chain.append({"kind": "ok", "where": where})   # resets the OSError count of this step
-                return "ok", v
             except StageStop as e:
                 return "stop", e
             except KEEP_RAISING:
@@ -402,9 +403,9 @@ class Run:
                 if self.oserror_in_later_process(sig):
                     return "error", (f"{where} raised the same {type(e).__name__} in a later process; "
                                      "see the sealed log")
-                if oserr == sig:                  # failed its retry the same way: a resume clears process state
-                    raise ProcedureStop(f"{WHO}: {where} raised the same {type(e).__name__} twice in this process; "
-                                        "resume") from None
+                if oserr is not None:             # a second OSError in this process, the same or another: never X1
+                    raise ProcedureStop(f"{WHO}: {where} raised {'the same' if oserr == sig else 'another'} "
+                                        f"{type(e).__name__} after an OSError in this process; resume") from None
                 oserr = sig
                 errors.append((type(e).__name__, str(e)))
             except BaseException as e:            # noqa: B036 (SystemExit from frozen steps included, on purpose)
@@ -415,6 +416,11 @@ class Run:
                 errors.append((type(e).__name__, str(e)))
                 if len(errors) >= 2 and errors[-1] == errors[-2]:
                     break
+            else:
+                self.chain.append({"kind": "ok", "where": where})   # resets the OSError count of this step
+                return "ok", v
+        if oserr is not None and errors and errors[-1] == (oserr["type"], oserr["message"]):
+            raise ProcedureStop(f"{WHO}: {where} ended on an OSError in this process; resume")   # never X1 here
         same = len(errors) >= 2 and errors[-1] == errors[-2]
         return "error", (f"{where} raised {'the same error twice' if same else f'{len(errors)} errors'} "
                          f"({', '.join(t for t, _ in errors)}); see the sealed log")
@@ -1550,9 +1556,14 @@ def rehearsal_record(result: Path, chain: Path, ledger: Path, manifest: Path) ->
     from tools.research_testset import read_chain
     b = Path(result).read_bytes()
     sha = sha256_bytes(b)
-    rel = [r["body"] for r in read_chain(chain) if r["body"].get("kind") == "released"]
+    recs = read_chain(chain)
+    rel = [r["body"] for r in recs if r["body"].get("kind") == "released"]
     if len(rel) != 1 or rel[0].get("result_sha256") != sha:
         raise SystemExit(f"{WHO}: the result is not the rehearsal chain's released result")
+    man_sha = sha256_bytes(Path(manifest).read_bytes())
+    if not recs or recs[0]["body"].get("manifest_sha256") != man_sha or \
+            json.loads(b)["summary"].get("manifest_sha256") != man_sha:
+        raise SystemExit(f"{WHO}: the rehearsal manifest is not the one the rehearsal run was sealed with")
     entries = [e for e in json.loads(Path(ledger).read_text()) if e.get("experiment") == EXPERIMENT
                and e.get("source") == LEVEL1]
     if len(entries) != 1 or (entries[0].get("release") or {}).get("result_sha256") != sha:
@@ -1564,7 +1575,7 @@ def rehearsal_record(result: Path, chain: Path, ledger: Path, manifest: Path) ->
     if not commit:
         raise SystemExit(f"{WHO}: the rehearsal manifest names no commit")
     return {"rehearsal": "seal v4 section 6 F (3)", "result_sha256": sha, "verdict": rv, "commit": commit,
-            "passes": rv.get("passes") is True}
+            "manifest_sha256": man_sha, "passes": rv.get("passes") is True}
 
 
 def identity_rehearsal(pairs: list) -> dict:
@@ -1665,6 +1676,8 @@ def main(argv=None) -> int:
         print(json.dumps({k: out[k] for k in out if k != "arena"}, indent=1, default=str))
         return 0
     if a.command == "rehearsal-record":
+        if not a.ledger or not a.rehearsal_manifest or not (a.work or a.data_root):
+            ap.error("rehearsal-record needs --ledger, --rehearsal-manifest, and --work or --data-root")
         w = Path(a.work) if a.work else default_work(Path(a.data_root))
         out = rehearsal_record(Path(a.result) if a.result else w / "level1" / "result.json",
                                w / "level1" / "chain.jsonl", Path(a.ledger), Path(a.rehearsal_manifest))

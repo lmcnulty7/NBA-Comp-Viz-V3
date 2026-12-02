@@ -508,8 +508,9 @@ marked "the lead's decision".
     tampering, or a later step rewriting it. No frozen step is known to rewrite one; the rehearsal's whole path
     (F (3)) runs the real steps and would show it. A mismatch still refuses every resume, as disclosed above.
 - 2026-12-01, the lead's decision, replacing the third review's in-process count:
-  - Within one process, an OSError that fails its retry with the same signature is a procedure stop, so a resume
-    clears process state (open files, memory).
+  - An OSError is never X1 within one process. A second OSError in the same process (the same signature or another),
+    or a step ending on one, is a procedure stop, so a resume clears process state (open files, memory). (Fifth review,
+    2026-12-01: the earlier text covered only the same signature.)
   - X1 (a) applies only when the same signature recurs at the same step in a later process, with no successful
     completion of that step in between. A successful step writes an "ok" record, which resets the count.
   - The procedure list gains EMFILE, ENFILE, ENOMEM, EAGAIN, ETIMEDOUT and EBUSY.

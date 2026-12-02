@@ -832,7 +832,7 @@ def test_an_oserror_failing_its_retry_in_one_process_stops_and_x1_needs_a_later_
     key = make_key()
     tag = key["tags"][sorted(FAKE_GAMES)[0]]
     pipe = FakePipe({tag: {"oserror": "sync"}})
-    with pytest.raises(O.ProcedureStop, match="twice in this process"):   # a resume clears process state
+    with pytest.raises(O.ProcedureStop, match="after an OSError in this process"):   # a resume clears it
         run(tmp_path / "a", pipe=pipe, key=key)
     assert pipe.calls.count(("sync", tag)) == 2
     kinds = [r["body"] for r in R.read_chain(tmp_path / "a" / "level1" / "chain.jsonl") if r["body"]["kind"] == "oserror"]
@@ -1595,17 +1595,23 @@ def test_the_seal_check_requires_identity_candidates_and_the_committed_rehearsal
 
 
 def test_the_f3_record_is_the_rehearsal_runs_own_released_verdict_and_names_its_commit(tmp_path):
-    src, root, ts, led, work = door_setup(tmp_path)
+    man = tmp_path / "rehearsal_manifest.json"
+    man.write_text(json.dumps({"built_at_commit": "abc123"}))
+    man_sha = hashlib.sha256(man.read_bytes()).hexdigest()
+    src, root, ts, led, work = door_setup(tmp_path, manifest=man_sha)
     key = {**src, "games_meta": {t: {**m, "identity": "by_hand_rehearsal"} for t, m in src["games_meta"].items()}}
 
     def scorer(games):
         return O.Run(key, FakePipe(), work / "level1", say=lambda s: None, hooks=O.ledger_hooks()).go()
     R.score_once(O.EXPERIMENT, R.LEVEL1, scorer, ts, led, root)
     res, chain = work / "level1" / "result.json", work / "level1" / "chain.jsonl"
-    man = tmp_path / "rehearsal_manifest.json"
-    man.write_text(json.dumps({"built_at_commit": "abc123"}))
     rec = O.rehearsal_record(res, chain, led, man)
     assert rec["result_sha256"] == hashlib.sha256(res.read_bytes()).hexdigest() and rec["commit"] == "abc123"
+    assert rec["manifest_sha256"] == man_sha
+    other = tmp_path / "other_manifest.json"
+    other.write_text(json.dumps({"built_at_commit": "abc123", "x": 1}))
+    with pytest.raises(SystemExit, match="sealed with"):              # not the manifest the run was sealed with
+        O.rehearsal_record(res, chain, led, other)
     assert "passes" in rec and rec["verdict"] == json.loads(res.read_text())["summary"]["rehearsal"]
     text = res.read_text()
     res.write_text(text + " ")
@@ -1850,3 +1856,59 @@ def test_a_resume_writes_the_committed_marker_when_it_is_absent(tmp_path, monkey
         O.make_scorer(tmp_path / "root", tmp_path / "w", tmp_path / "m.json", resume=True,
                       committed=True)(key["games"])
     assert json.loads(marker.read_text())["key_sha256"] == "k" * 64
+
+
+# ── fifth review fixes on 7df45a7c ──────────────────────────────────────────────────────────────────────────────────
+def test_an_oserror_is_never_x1_within_one_process(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    seq = {"n": 0}
+
+    class Two(FakePipe):                      # two different OSErrors in one process
+        def sync(self, tag_):
+            self.calls.append(("sync", tag_))
+            if tag_ == tag:
+                seq["n"] += 1
+                raise (PermissionError(13, "Permission denied", "/w/a") if seq["n"] == 1
+                       else IsADirectoryError(21, "Is a directory", "/w/b"))
+            return {}
+    with pytest.raises(O.ProcedureStop, match="another IsADirectoryError after an OSError"):
+        run(tmp_path / "two", pipe=Two(), key=key)
+    errs = {"n": 0}
+
+    class Ends(FakePipe):                     # two different errors, then an OSError on the last attempt
+        def sync(self, tag_):
+            self.calls.append(("sync", tag_))
+            if tag_ == tag:
+                errs["n"] += 1
+                if errs["n"] < 3:
+                    raise RuntimeError(f"error {errs['n']}")
+                raise PermissionError(13, "Permission denied", "/w/a")
+            return {}
+    with pytest.raises(O.ProcedureStop, match="ended on an OSError"):
+        run(tmp_path / "ends", pipe=Ends(), key=key)
+
+
+def test_the_ok_record_is_written_outside_the_try(tmp_path):
+    key = make_key()
+    pipe = FakePipe()
+    r = O.Run(key, pipe, tmp_path / "level1", say=lambda s: None)
+    orig = r.chain.append
+
+    def append(body):
+        if body.get("kind") == "ok":
+            raise PermissionError(13, "the chain's disk refused the ok record")
+        return orig(body)
+    r.chain.append = append
+    calls = []
+    with pytest.raises(PermissionError):      # not caught as the step's own error, and the step ran once
+        r.attempt("T lv1t0 sync", lambda: calls.append(1) or {})
+    assert calls == [1]
+
+
+def test_rehearsal_record_gives_a_usage_error_when_its_paths_are_missing(capsys):
+    for argv in (["rehearsal-record"], ["rehearsal-record", "--ledger", "l.json", "--rehearsal-manifest", "m.json"],
+                 ["rehearsal-record", "--work", "w", "--rehearsal-manifest", "m.json"]):
+        with pytest.raises(SystemExit) as e:
+            O.main(argv)
+        assert e.value.code == 2 and "rehearsal-record needs" in capsys.readouterr().err
