@@ -56,9 +56,9 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
 
 0. Level 1 sealed test (D226 to D229, current top item). Seal v4 signed (D229): 5 games in 3 arenas (MIA 2, TOR 1,
    Staples 2; the identity pass admitted 1 of 25, D228), the 12 frozen layouts only, a futility gate at 2 arenas, the
-   missed rate and matched share printed beside the arenas, and a resume_once door. Next: build the orchestrator,
-   decision code and resume_once with tests (r-p8-l1orch), independent review, the rehearsal on the development
-   re-upload, then seal and run once (25 to 42 lock hours, 0 units). Expected: rows for MIA and Staples under
+   missed rate and matched share printed beside the arenas, and a resume_once door. Orchestrator built, reviewed and
+   merged, and the rehearsal passed every tolerance (D231). Next, on Lucien's go: macOS updates off, seal, then run
+   once (25 to 42 lock hours, 0 units). Expected: rows for MIA and Staples under
    "Level 1 not shown on S1", since Toronto's TSN feed has no frozen layout.
 1. Level 2 map (D202 to D207), development standard rows on cha and bkn: missed 0.214 = own box 2.5 to 5 ft off
    (0.114) + no box left near a close neighbour (0.041) + no box within 5 ft (0.044 + 0.014); ghosts 0.121; team 0.834
@@ -228,6 +228,11 @@ method) if a new full-game collection appears.
   was visible only through the real file names. Recovery paths added to fix one finding (a redo) caused the next ones;
   removing the path was safer than patching it. For one-time code, prefer fewer recovery paths, each exercised on
   the real code in a rehearsal tied to the exact commit.
+- A rehearsal pinned to its commit freezes the code: anything found after it costs a new rehearsal. The Level 1
+  rehearsal (D231) found the memory stop blind to child processes only after it ended, and the lead's asks for tree
+  sampling arrived too late to measure it. Ask for every measurement the sealed run will need before the rehearsal
+  starts, and check whether a "different" input really differs (the re-upload was the same video stream) before
+  calling a match a robustness result.
 - Chain the steps, do not wait for a wake-up. A teammate waiting on a completion notice left the Mac idle 20 minutes
   twice in a day; one background script for the whole sequence, plus a lead-side watcher on the lock, removed it.
 
