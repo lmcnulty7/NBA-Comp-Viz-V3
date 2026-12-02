@@ -205,11 +205,11 @@ def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = Fals
     bad = tree_problems()
     if bad:
         raise SystemExit(f"{WHO}: the tree is not clean ({bad[:3]})")
-    if O.RULING_X1 is None or O.RULING_X2 is None or not O.dev_range():
-        raise SystemExit(f"{WHO}: the rulings X1 and X2 and the development range must be set before the manifest")
+    if not O.dev_range():
+        raise SystemExit(f"{WHO}: the development range must exist before the manifest (the rehearsal's replays)")
     man = {"version": 1, "design": "docs/research/P8_level1_seal.md v4 section 7; PLAN.md D229",
            "ledger_name": "level1_s1", "built_at_commit": git("rev-parse", "HEAD").strip(),
-           "rulings": {"X1": O.RULING_X1, "X2": O.RULING_X2},
+           "rulings": dict(O.RULINGS),
            "set": {"games": sorted(the_set["games"]), "arena_homes": the_set["arena_homes"],
                    "archive_git_blob_sha1": the_set.get("archive_git_blob_sha1"),
                    "identity_records_sha256": {r: sha256_file(REPO / r) for r in IDENTITY_RECORDS

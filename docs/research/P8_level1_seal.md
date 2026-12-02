@@ -350,3 +350,65 @@ per-arena rows for MIA and Staples under "Level 1 not shown on S1". Lucien may j
 8. **The budget:** about 20 to 34 lock hours for S1, or up to about 77 with the enlargement, against section 9's
    forecast that Toronto likely gives no truth.
 9. **The manifest** of section 7, including the new decision code, signed as hashed at sealing.
+
+## 11. v4.1 (2026-12-01): D230 and the build's mechanics
+
+Dated note after the build's review (tools/p8_level1_orch.py, the review fixes on r-p8-l1orch). Sections 1 to 10 stand
+as signed (D229). This note records Lucien's rulings and the review fixes that change how the run works. No
+threshold, bar, interval rule or outcome cell changes.
+
+**D230, Lucien's rulings.**
+- X1 (a): a game whose stage raises the same non-kill error twice reads "not measured: error". The traceback goes to
+  the sealed log only, the run continues, and the reading is disclosed with the result. A kill (section 3), a cap, a
+  tree, seal, pin or file check, an out-of-memory stop or an interrupt is not such an error.
+- X2 (a): stage T runs the identity pass's frozen rule for S1's four games, inside score_once: 3 moments, exactly one
+  meeting (tools.p8_identity, with tools.p8_level1_identity's meetings plus the game itself), on the pinned local
+  video. A fail reads unused. 11.22.2015 TOR at LAC uses its identity record, pinned by its sha256 in the key.
+- The rulings are fixed in the code and recorded in the manifest. The seal check refuses a manifest that records
+  other rulings.
+
+**Preflight before score_once.** Every precondition runs before the "started" entry exists, so a failure there uses
+up nothing. That covers the environment, the interpreter and its imports, the workspace outside the repository and
+DATA_ROOT, the 12 layouts, the workspace paths, the CV guard on the tags, the process lock and the full seal check.
+Refusals also include a key that any ledger entry already carries. Inside score_once, the scorer's first act is the
+chain's genesis record.
+
+**The seal check on every start.** It runs again at every start, fresh or resumed, and is never skipped by a
+checkpoint; a failure is never checkpointed. It checks that:
+- the manifest's sha256 is the key's, and its ledger name is level1_s1;
+- HEAD descends from the manifest's commit;
+- every tracked file hashes as pinned, except the test set, the ledger, the manifest and docs/ (so the frozen
+  registries are covered);
+- the models, constants, libraries, machine and play-by-play match;
+- each game's SportVU archive has the git blob the manifest records.
+
+**The release in the ledger.** Every chain record's count and head go into the ledger entry. Before anything is
+printed, the release (the result's and the Level 2 file's sha256, the chain head) is written into the chain and into
+the ledger entry. resume_once refuses an entry that records a release, and a chain shorter than the recorded count or
+with another head at it. A torn last chain line (a write cut by a crash) ends the chain.
+
+**Neutral tags.** The key's tags have the form lv1t1, lv1t2 and so on. Neither a tag nor a window clip named after it
+is flagged by the CV guard, so the build child's own guard passes with no lift. The guard lift applies only when
+score_once or resume_once runs on the committed test set and ledger, and only for the key's own games, videos and
+tags. A temporary key (the rehearsal's) registers its games but lifts nothing, and may not name any CV test item.
+
+**Development range values.** The truth share and the live-wide share are printed beside each arena against the
+development range. No committed record other than p8_rebaseline.json holds those shares for D202's current truths, and
+that file holds hou_cle_2016's rows, so it is not read. Instead, the rehearsal's exact replay (section 6 F (1)) of
+gsw_bkn_2015 and gsw_cha_2016 records each game's shares from D202's stored artifacts. Those records are committed as
+reports/research/p8_level1_rehearsal_replay_gsw_bkn_2015.json and ..._gsw_cha_2016.json, and the range is
+[min, max] over the two. It exists only after both replays pass, and the manifest and the seal check require it.
+
+**Other mechanics fixed by the review.**
+- The rehearsal's one-game key passes the futility gate with 1 arena. The sealed key needs 2, as section 4 says.
+- Caps count from each stage's dated start record, across a resume. A stage whose steps all finished keeps its
+  outcome. Caps and kills read "not measured"; a B fail or an identity fail reads unused.
+- The checkpoints of T and the builds hash the files later stages read, rechecked before those stages.
+- The split runs in a scratch folder and is renamed into place.
+- Resident memory is logged at every stage and section, with a procedure stop above 12 GB.
+- A process lock refuses a resume while the original process lives.
+- A game's own cells use the pinned scorer's window bootstrap (1,000 resamples, seed 0), as section 4 C says. Arena
+  cells use the pooled bootstrap (2,000, seed 0). Every cell compares unrounded interval ends with the bars, and
+  rounding is for display only.
+- Disclosed with the result: the 10 percent label kill is effectively 0 percent, because the frozen fit needs every
+  synced section labelled. A section still failing after its retries leaves the game without a complete fit (check B).

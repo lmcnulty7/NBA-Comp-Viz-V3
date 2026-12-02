@@ -108,10 +108,10 @@ class FakePipe:
         return [win(p.get("err", 1.0)) for _ in range(4)], [extra(i) for i in range(4)]
 
 
-def run(tmp_path, plan=None, resume=False, pipe=None, clock=None, key=None, x1="a", hooks=None):
+def run(tmp_path, plan=None, resume=False, pipe=None, clock=None, key=None, hooks=None):
     lines = []
     pipe = pipe or FakePipe(plan)
-    r = O.Run(key or make_key(), pipe, tmp_path / "level1", resume=resume, say=lines.append, x1=x1, hooks=hooks,
+    r = O.Run(key or make_key(), pipe, tmp_path / "level1", resume=resume, say=lines.append, hooks=hooks,
               **({"clock": clock} if clock else {}))
     return r.go(), pipe, lines
 
@@ -474,7 +474,7 @@ def door_setup(tmp_path, manifest="a" * 64):
     return src, root, temp_testset(tmp_path, src), tmp_path / "ledger.json", tmp_path / "work"
 
 
-def fake_scorer(work, pipe, resume, x1="a", events=None):
+def fake_scorer(work, pipe, resume, events=None):
     def scorer(games):
         key = R.sealed_active()
         assert key is not None and sorted(games) == key["games"]
@@ -483,7 +483,7 @@ def fake_scorer(work, pipe, resume, x1="a", events=None):
             hooks.release = lambda rel, f=hooks.release: (events.append("release"), f(rel))
         return O.Run(key, pipe, work / "level1", resume=resume,
                      say=(lambda s: events.append("say")) if events is not None else (lambda s: None),
-                     x1=x1, hooks=hooks).go()
+                     hooks=hooks).go()
     return scorer
 
 
@@ -725,16 +725,18 @@ def test_the_cap_on_resume_counts_from_the_stored_start(tmp_path):
     assert summary["games"][tag]["status"] == "not measured" and summary["games"][tag]["reason"].startswith("cap")
 
 
-def test_ruling_x1_an_error_twice_drops_the_game_under_a_and_stops_the_run_under_b(tmp_path):
+def test_ruling_x1_a_an_error_twice_drops_the_game_and_the_run_goes_on_disclosed(tmp_path):
+    assert O.RULINGS == {"X1": "a", "X2": "a"}
     key = make_key()
     tag = key["tags"][sorted(FAKE_GAMES)[0]]
-    summary, pipe, lines = run(tmp_path / "a", {tag: {"error": "label"}}, x1="a")
+    summary, pipe, lines = run(tmp_path, {tag: {"error": "label"}})
     assert summary["games"][tag]["status"] == "not measured: error"
     assert pipe.calls.count(("label", tag)) == 2 and summary["outcome"] == D.MET
-    log = (tmp_path / "a" / "logs" / "level1_errors.log").read_text()
+    log = (tmp_path / "logs" / "level1_errors.log").read_text()
     assert "1.234" in log and not any("1.234" in ln for ln in lines)   # the traceback goes to the sealed log only
-    with pytest.raises(O.ProcedureStop, match="X1"):
-        run(tmp_path / "b", {tag: {"error": "label"}}, x1="b")
+    assert O.ERROR_NOTE in summary["disclosures"] and summary["rulings"] == O.RULINGS
+    clean = run(tmp_path / "clean")[0]
+    assert O.ERROR_NOTE not in clean["disclosures"]
 
 
 def test_a_stage_stop_during_scoring_reads_not_measured_and_the_run_goes_on(tmp_path):
@@ -798,9 +800,9 @@ def test_the_rehearsal_judges_itself_with_the_tolerances_written_in_section_6(tm
 
 
 # ── the real pipeline's parts that run without the frozen CV python ─────────────────────────────────────────────────
-def real_pipe(tmp_path, key=None, x2="b"):
+def real_pipe(tmp_path, key=None):
     from tools import p8_frozen as F
-    p = O.RealPipeline(key or make_key(), tmp_path / "root", tmp_path / "work", tmp_path / "manifest.json", x2=x2)
+    p = O.RealPipeline(key or make_key(), tmp_path / "root", tmp_path / "work", tmp_path / "manifest.json")
     p.P = F.layout(tmp_path / "work")
     return p
 
@@ -848,12 +850,11 @@ def test_only_the_frozen_camera_fit_failure_is_a_kill(tmp_path, monkeypatch):
         O.fit_step({}, "lv1t0", {}, "h", tmp_path / "m.json")
 
 
-def test_identity_follows_the_key_and_ruling_x2(tmp_path, monkeypatch):
+def test_identity_follows_the_key_and_ruling_x2_a(tmp_path, monkeypatch):
     p = real_pipe(tmp_path)
     tag = "lv1t0"
-    assert p.identity(tag)["ruling"] == "X2 (b): D85's selection stands"
-    p.x2 = None
-    with pytest.raises(O.ProcedureStop, match="X2"):
+    p.meta[tag]["identity"] = "other"
+    with pytest.raises(O.ProcedureStop, match="no identity rule"):
         p.identity(tag)
     p.meta[tag]["identity"] = "by_hand_rehearsal"
     assert "by hand" in p.identity(tag)["note"]
@@ -865,8 +866,7 @@ def test_identity_follows_the_key_and_ruling_x2(tmp_path, monkeypatch):
     with pytest.raises(O.StageStop) as e:
         p.identity(tag)                                                 # the record does not admit this video
     assert e.value.status == "unused"
-    p.meta[tag]["identity"] = "d85_selection"
-    p.x2 = "a"
+    p.meta[tag]["identity"] = "d85_selection"                          # S1's four: the frozen rule runs (X2 (a))
     monkeypatch.setattr(O, "identity_ocr", lambda video, game, d: {"status": "rejected", "game": None})
     with pytest.raises(O.StageStop) as e:
         p.identity(tag)
@@ -1007,12 +1007,9 @@ def test_the_command_line_has_no_experiment_flag_and_runs_preflight_before_score
     assert not led.exists()
 
 
-def test_preflight_refuses_unset_rulings_and_seal_check_requires_the_ledger_name(tmp_path, monkeypatch):
+def test_the_seal_check_requires_the_ledger_name_the_rulings_and_the_development_range(tmp_path, monkeypatch):
     p = real_pipe(tmp_path)
-    monkeypatch.setattr(O, "RULING_X1", None)
-    with pytest.raises(SystemExit, match="rulings"):
-        p.preflight()
-    man = {"ledger_name": "other"}
+    man = {"ledger_name": "other", "rulings": {"X1": "b", "X2": "a"}}
     b = json.dumps(man).encode()
     (tmp_path / "manifest.json").write_bytes(b)
     p.key = {**p.key, "manifest_sha256": hashlib.sha256(b).hexdigest()}

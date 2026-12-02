@@ -14,7 +14,7 @@ record; then, in order,
           sha256 is the key's, its ledger name is EXPERIMENT, the tracked files (but an allowlist) and the models,
           constants, libraries, machine and play-by-play match it, HEAD descends from its commit, and each game's
           SportVU archive has its git blob; the tree is clean before every stage;
-  T       per game: identity (X2), prepare (link the pinned moments, split the pinned video atomically), the 12-layout
+  T       per game: identity (X2 (a), D230: the frozen identity rule for S1's four, the record for the admitted game), prepare (link the pinned moments, split the pinned video atomically), the 12-layout
           check (tools.p8_level1_layouts, never step_layout or inject_layouts), sync with check B's mapped-seconds bar,
           direction, the mirror vote, the label builds (r23 detector on CPU, the tracker reset fix), the camera fit
           (multipool v1, D199) and acceptance A and B (tools.p8_truth_accept BARS);
@@ -33,7 +33,7 @@ resume_once continues a started entry from the chain (E (i)).
 
 Definitions (section 6): a kill (a stage's own outcome) reads "not measured" and is never diagnosed; a procedure
 failure (a crash, out of memory, power loss, a hang, a tree, seal, pin or file check) leaves the entry "started" for
-resume_once. Any other error in a game's stage is retried once and then follows ruling X1.
+resume_once. Any other error in a game's stage is retried once; a second reads "not measured: error" (X1 (a), D230).
 """
 
 from __future__ import annotations
@@ -55,19 +55,20 @@ from tools.research_testset import LEVEL1, refuse_cv_test
 WHO = "tools.p8_level1_orch"
 EXPERIMENT = "level1_s1"
 REPO = Path(__file__).resolve().parents[1]
-# Rulings for Lucien (pending). The run refuses to start while either is None; tests cover both branches.
-#   X1: a game whose stage raises the same non-kill error twice: "a" reads "not measured: error" and the run goes on;
-#       "b" is a procedure failure (the run stops for a reviewed fix and resume_once).
-#   X2: S1's four original games: "a" runs the identity pass's frozen rule (3 moments, exactly one meeting) in stage T,
-#       a fail reads unused; "b" lets D85's selection stand as their identity. The admitted game uses its record.
-RULING_X1 = None
-RULING_X2 = None
+# Lucien's rulings (PLAN.md D230), recorded in the manifest and checked at the seal check:
+#   X1 (a): a game whose stage raises the same non-kill error twice reads "not measured: error", the traceback goes to
+#       the sealed log only, the run continues, and the reading is disclosed.
+#   X2 (a): S1's four original games run the identity pass's frozen rule (3 moments, exactly one meeting) in stage T,
+#       inside score_once; a fail reads unused. The admitted game uses its identity record.
+RULINGS = {"X1": "a", "X2": "a"}
 # Section 9: stage T is 2.9 to 5.2 lock hours a game and the builds with scores 2.0 to 3.3; each stops at 1.5 times its
 # upper estimate (section 3's 1.5 times lock rule), and the stopped game reads "not measured". Elapsed time counts from
 # the stage's dated start record, across a resume.
 T_CAP_S = 1.5 * 5.2 * 3600
 BUILD_CAP_S = 1.5 * 3.3 * 3600
 LABEL_FAIL_MAX = 0.10                    # section 3: more than 10 percent of windows failing to build kills the game
+ERROR_NOTE = ("a game read \"not measured: error\": one of its stages raised the same non-kill error twice (ruling X1 "
+              "(a), D230); its traceback is in the sealed log only")
 LABEL_KILL_NOTE = ("the 10 percent label kill is effectively 0 percent: tools.p8_frozen.step_fit needs every synced "
                    "section labelled, so a section still failing after its retries leaves the game without a complete "
                    "fit (check B)")
@@ -103,7 +104,7 @@ class StageStop(Exception):
 
 
 class ProcedureStop(SystemExit):
-    """A tree, seal, pin, memory or file check, or an X1 (b) error: never caught per game; the entry stays started."""
+    """A tree, seal, pin, memory or file check: never caught per game; the entry stays started."""
 
 
 KEEP_RAISING = (KeyboardInterrupt, MemoryError, ProcedureStop, GeneratorExit)
@@ -235,11 +236,11 @@ def rehearsal_verdict(summary: dict) -> dict:
 
 class Run:
     def __init__(self, key: dict, pipe, out: Path, resume: bool = False, clock=time.time, say=None, log=None,
-                 x1=None, hooks=None, dev_range=None):
+                 hooks=None, dev_range=None):
         self.key, self.pipe, self.out, self.clock = key, pipe, Path(out), clock
         self.say_ = say or (lambda line: print(line, flush=True))
         self.errlog = Path(log) if log else self.out.parent / "logs" / "level1_errors.log"
-        self.x1, self.hooks, self.dev_range = x1, hooks, dev_range
+        self.hooks, self.dev_range = hooks, dev_range
         self.t0 = clock()
         self.chain = Chain(self.out / "chain.jsonl", key["manifest_sha256"], resume,
                            on_append=(hooks.checkpoint if hooks else None))
@@ -298,8 +299,8 @@ class Run:
         return out
 
     def attempt(self, where: str, fn):
-        """-> ("ok", value) | ("stop", StageStop) | ("error", text). A non-kill error is logged and retried once; the
-        second follows X1: "a" returns the error, anything else raises a procedure failure."""
+        """-> ("ok", value) | ("stop", StageStop) | ("error", text). A non-kill error is logged to the sealed log and
+        retried once; a second error reads "not measured: error" (ruling X1 (a), D230) and the run goes on."""
         errors = []
         for _ in range(2):
             try:
@@ -311,9 +312,7 @@ class Run:
             except BaseException as e:            # noqa: B036 (SystemExit from frozen steps included, on purpose)
                 self.log_error(where)
                 errors.append(type(e).__name__)
-        if self.x1 == "a":
-            return "error", f"{where} raised twice ({', '.join(errors)}); see the sealed log"
-        raise ProcedureStop(f"{WHO}: procedure failure: {where} raised twice (X1 (b)); see the sealed log")
+        return "error", f"{where} raised twice ({', '.join(errors)}); see the sealed log"
 
     def steps(self, game: str, names: tuple, cap_s: float, stage: str) -> dict:
         """Run the steps of one stage for one game. A StageStop, the cap (the pipeline checks pipe.over() between
@@ -464,8 +463,8 @@ class Run:
             "arenas": arenas, "apart": apart,
             "layouts": {"frozen_12_in_order": list(LAYOUTS12), "rule": RULE},
             "printed_level2": "missed rate and matched share, disclosed as a partial Level 2 release (D229, G (i))",
-            "rulings": {"X1": self.x1, "X2": RULING_X2},
-            "disclosures": [LABEL_KILL_NOTE] + (["the rehearsal's identity was set by hand for the development video"]
+            "rulings": dict(RULINGS),
+            "disclosures": [LABEL_KILL_NOTE] + ([ERROR_NOTE] if "not measured: error" in status.values() else []) + (["the rehearsal's identity was set by hand for the development video"]
                                                 if any(m.get("identity") == "by_hand_rehearsal" for m in meta.values())
                                                 else []),
             "level2_file": "level2_held_back.json", "level2_sha256": sha256_bytes(l2_bytes),
@@ -692,9 +691,8 @@ class RealPipeline:
     research_testset lifts the CV guard for the key's own games (on the committed key only) and sealed_frozen registers
     them."""
 
-    def __init__(self, key: dict, data_root: Path, work: Path, manifest_path: Path, x2=None):
+    def __init__(self, key: dict, data_root: Path, work: Path, manifest_path: Path):
         self.key, self.root, self.work, self.manifest_path = key, Path(data_root), Path(work), Path(manifest_path)
-        self.x2 = RULING_X2 if x2 is None else x2
         self.meta = {t: dict(m) for t, m in key["games_meta"].items()}
         self.log = self.work / "logs" / "level1_pipeline.log"
         self.P = None
@@ -707,8 +705,6 @@ class RealPipeline:
         from tools import p8_frozen as F
         from tools.p8_common import check_outside
         from tools.p8_level1_layouts import check_registry
-        if RULING_X1 is None or self.x2 is None:
-            raise SystemExit(f"{WHO}: rulings X1 and X2 are not set (Lucien's)")
         bad = [v for v in ENV_UNSET if os.environ.get(v)]
         if bad:
             raise SystemExit(f"{WHO}: {bad} must be unset")
@@ -772,7 +768,7 @@ class RealPipeline:
             p = self.root / "sportvu" / f"{g}.7z"
             if not p.is_file() or git_blob_sha1(p) != blobs.get(g):
                 problems.append(f"archive blob of game {self.key['games'].index(g) + 1}")
-        if RULING_X1 is None or self.x2 is None or (man.get("rulings") or {}) != {"X1": RULING_X1, "X2": self.x2}:
+        if (man.get("rulings") or {}) != RULINGS:
             problems.append("rulings")
         if not (man.get("constants") or {}).get("development_range"):
             problems.append("development_range")
@@ -850,16 +846,14 @@ class RealPipeline:
             return {"identity": "record", "rule": RULE}
         if kind == "by_hand_rehearsal":
             return {"identity": kind, "note": "set by hand for the rehearsal's development video"}
-        if kind == "d85_selection" and self.x2 == "b":
-            return {"identity": kind, "ruling": "X2 (b): D85's selection stands"}
-        if kind == "d85_selection" and self.x2 == "a":
+        if kind == "d85_selection":                       # ruling X2 (a), D230
             with quiet(self.log):
                 v = identity_ocr(self.root / "video" / f"{m['sportvu']}.mp4", m["sportvu"],
                                  self.work / "identity" / tag)
             if v.get("status") != "confirmed" or v.get("game") != m["sportvu"]:
                 raise StageStop("the frozen identity rule does not confirm the game", {"identity": v}, status="unused")
             return {"identity": kind, "ruling": "X2 (a)", "check": v}
-        raise ProcedureStop(f"{WHO}: no identity rule for this game (ruling X2 not set?)")
+        raise ProcedureStop(f"{WHO}: no identity rule for this game")
 
     def prepare(self, tag: str) -> dict:
         """Link the pinned moments; split the pinned video into sections in a scratch folder and rename them into
@@ -1238,7 +1232,7 @@ def make_scorer(root: Path, work: Path, manifest_path: Path, resume: bool):
         with progress_only(w / "logs" / "level1_terminal.log") as say:
             try:
                 pipe = RealPipeline(key, root, w, manifest_path)          # holds paths only; reads nothing
-                run = Run(key, pipe, w / "level1", resume=resume, say=say, x1=RULING_X1, hooks=ledger_hooks())
+                run = Run(key, pipe, w / "level1", resume=resume, say=say, hooks=ledger_hooks())
                 run.dev_range = pipe.dev_range()                          # after the genesis record
                 with sealed_frozen(), pipe.session():
                     return run.go()
