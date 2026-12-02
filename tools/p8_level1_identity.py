@@ -401,16 +401,17 @@ def rejection_reason(rec: dict) -> str:
     return "one_meeting_hit_at_only_1_or_2_moments"
 
 
-def compile_record(rows: list, folder: Path) -> dict:
+def compile_record(rows: list, folder: Path, exclude_refused: bool = True) -> dict:
     """The record over every ok row of the committed list, from stored identity.json files only (no network, no
     re-run): a row whose video the guard now refuses is excluded; any other row needs a whole matching file."""
     per, recs = {}, []
     for row in rows:
-        try:
-            refuse([row["video"]])
-        except SystemExit:
-            per[row["video"]] = GUARD_FIX_NOTE
-            continue
+        if exclude_refused:
+            try:
+                refuse([row["video"]])
+            except SystemExit:
+                per[row["video"]] = GUARD_FIX_NOTE
+                continue
         rec = load_finished(row, folder)
         if rec is None:
             raise SystemExit(f"{WHO}: no whole stored identity.json for a listed video; nothing is compiled")
@@ -430,12 +431,36 @@ def compile_record(rows: list, folder: Path) -> dict:
             "rejection_reasons_read_only": dict(sorted(reasons.items())), "per_video": per}
 
 
+AS_RUN_NOTE = ("a development re-upload (5ehjglPdY2g, the gsw_bkn_2015 re-upload) slipped the guard and was checked in "
+               "run 2; rejected; it could not be admitted (BKN at GSW is not among its meetings, which exclude S1). The "
+               "guard fix of 2026-12-01 now refuses it; it is not applied retroactively, so the verdict counts stay as run")
+
+
 def cmd_record(args) -> dict:
-    """Compile the repository record from the stored identity.json files (the lead, 2026-12-01)."""
+    """Compile the repository record from the stored identity.json files (the lead, 2026-12-01). With --as-run, the
+    record of run 2 (the commit given by --base) stands as run: its decisions and admitted games are recomputed from the
+    stored files without the guard's exclusion and must equal it; only the note and a read-only reason field are
+    added."""
+    import subprocess as sp
     from tools.p8_common import REPO, atomic_write
     from export.schemas import find_private
     lst = committed_list()
     rows = [r for r in lst["rows"] if r["format"] == "ok"]
+    if args.as_run:
+        rel = "reports/research/p8_level1_identity.json"
+        base = json.loads(sp.run(["git", "show", f"{args.base}:{rel}"], cwd=REPO, capture_output=True, text=True,
+                                 check=True).stdout)
+        rec = compile_record(rows, out_root(), exclude_refused=False)
+        if rec["decisions"] != base["decisions"] or [list(a) for a in rec["admitted"]] != base["admitted"]:
+            raise SystemExit(f"{WHO}: the stored files do not reproduce the record at {args.base}")
+        out = {**base, "note": AS_RUN_NOTE, "rejection_reasons_read_only": rec["rejection_reasons_read_only"],
+               "annotated": f"note and read-only reasons added to the record of {args.base}; nothing else changed"}
+        text = json.dumps(out, indent=1)
+        if find_private(text):
+            raise SystemExit(f"{WHO}: the record holds private data")
+        atomic_write(REPO / rel, text)
+        print(json.dumps({k: out[k] for k in ("decisions", "admitted", "rejection_reasons_read_only")}, indent=1))
+        return out
     rec = compile_record(rows, out_root())
     out = {"what": "P8 Level 1 identity pass (docs/research/P8_level1_identity.md); identity only, no position, truth "
                    "or score; compiled from the stored identity.json files, no network and no re-run",
@@ -492,7 +517,9 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog=WHO)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("count")
-    sub.add_parser("record")
+    rc = sub.add_parser("record")
+    rc.add_argument("--as-run", action="store_true", help="keep the run record of --base, add the note and reasons")
+    rc.add_argument("--base", default="1b81bde9")
     sub.add_parser("list").add_argument("--go", action="store_true", help="only after the lead's GO")
     r = sub.add_parser("run")
     r.add_argument("--go", action="store_true", help="only after the lead's GO")

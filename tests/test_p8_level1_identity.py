@@ -209,3 +209,19 @@ def test_compile_record_excludes_the_reupload_and_needs_every_file(tmp_path):
     rows.append({"video": "missing0001", "source": "youtube", "key": [10, 0, 0], "listed_under": []})
     with pytest.raises(SystemExit):
         L.compile_record(rows, tmp_path)
+
+
+def test_compile_as_run_keeps_the_checked_reupload():
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        row = {"video": "5ehjglPdY2g", "source": "youtube", "key": [9, 0, 0], "listed_under": ["x.at.LAL"]}
+        rec = {"video": "5ehjglPdY2g", "key": [9, 0, 0], "listed_under": ["x.at.LAL"], "rule": L.RULE,
+               "moments": [{"games": [], "frames": 8}] * 3, "status": "rejected", "game": None, "decision": "rejected"}
+        (folder / "youtube_5ehjglPdY2g").mkdir()
+        (folder / "youtube_5ehjglPdY2g" / "identity.json").write_text(json.dumps(rec))
+        out = L.compile_record([row], folder, exclude_refused=False)
+        assert out["per_video"] == {"5ehjglPdY2g": "rejected"}
+        assert out["rejection_reasons_read_only"] == {"frames_but_no_meeting_hit": 1}
+        assert L.compile_record([row], folder)["per_video"] == {"5ehjglPdY2g": L.GUARD_FIX_NOTE}
