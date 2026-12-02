@@ -323,6 +323,7 @@ def s1_pair_in_one_arena():
 
 def temp_testset(tmp_path, key_src=None, name="testset.json"):
     data = json.loads((REPO / "reports" / "research" / "testset.json").read_text())
+    data["sources"].pop(R.LEVEL1, None)            # the sealed key is not copied: a builder test writes a first key
     if key_src is not None:
         data["sources"][R.LEVEL1] = key_src
     p = tmp_path / name
@@ -344,10 +345,11 @@ def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 6
     return R.build_level1_key(meta, homes, root, files, manifest, min_arenas), root
 
 
-def test_the_original_key_stays_at_4_games_and_has_no_level1_source_yet():
+def test_the_original_key_stays_at_4_games_and_the_level1_source_is_sealed():
     data = R._load()
     assert len(data["sources"][R.BROADCAST_CV]["games"]) == 4
-    assert R.LEVEL1 not in data["sources"] and R.LEVEL1 != R.BROADCAST_CV
+    assert R.LEVEL1 in data["sources"] and R.LEVEL1 != R.BROADCAST_CV
+    assert data["sources"][R.LEVEL1]["min_arenas"] == 2
 
 
 def test_the_key_builder_seals_games_tags_meta_and_pins(tmp_path):

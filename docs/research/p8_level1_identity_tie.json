@@ -1,0 +1,139 @@
+{
+ "what": "Level 1 sealing, the identity tie: the identity pass's three stored 8-second sections of the admitted video (5m_ztq_lhHI) against the full download, at the same moments",
+ "measured": "2026-12-02, lock job 'p8 l1 seal identity tie', frozen CV python (cv2)",
+ "script": "docs/research/p8_level1_identity_tie.py.txt (a copy of the script that ran, kept as text)",
+ "method": "section frames 0, 120, 240, 360, 479; best grayscale 320x180 match in the full file within 2 s of the expected time; then sha256 equality and mean absolute pixel difference at full resolution; offset in frames from the expected position",
+ "full_fps": 59.939815521240234,
+ "moments": [
+  {
+   "section": "s002056.mp4",
+   "start_s": 2056,
+   "section_frames": 480,
+   "frames": [
+    {
+     "section_frame": 0,
+     "offset_frames": 0,
+     "full_time_s": 2056.004,
+     "mean_abs_pixel_diff": 2.644,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 120,
+     "offset_frames": 0,
+     "full_time_s": 2058.006,
+     "mean_abs_pixel_diff": 2.507,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 240,
+     "offset_frames": 0,
+     "full_time_s": 2060.008,
+     "mean_abs_pixel_diff": 2.659,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 360,
+     "offset_frames": 0,
+     "full_time_s": 2062.01,
+     "mean_abs_pixel_diff": 2.522,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 479,
+     "offset_frames": 0,
+     "full_time_s": 2063.995,
+     "mean_abs_pixel_diff": 3.25,
+     "sha256_equal": false
+    }
+   ],
+   "mean_mad": 2.716
+  },
+  {
+   "section": "s004113.mp4",
+   "start_s": 4113,
+   "section_frames": 481,
+   "frames": [
+    {
+     "section_frame": 0,
+     "offset_frames": -47,
+     "full_time_s": 4112.208,
+     "mean_abs_pixel_diff": 105.761,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 120,
+     "offset_frames": 0,
+     "full_time_s": 4114.994,
+     "mean_abs_pixel_diff": 2.509,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 240,
+     "offset_frames": 0,
+     "full_time_s": 4116.996,
+     "mean_abs_pixel_diff": 2.473,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 360,
+     "offset_frames": 0,
+     "full_time_s": 4118.998,
+     "mean_abs_pixel_diff": 2.603,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 479,
+     "offset_frames": 0,
+     "full_time_s": 4120.984,
+     "mean_abs_pixel_diff": 2.612,
+     "sha256_equal": false
+    }
+   ],
+   "mean_mad": 23.192
+  },
+  {
+   "section": "s006170.mp4",
+   "start_s": 6170,
+   "section_frames": 481,
+   "frames": [
+    {
+     "section_frame": 0,
+     "offset_frames": 107,
+     "full_time_s": 6171.782,
+     "mean_abs_pixel_diff": 38.762,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 120,
+     "offset_frames": 0,
+     "full_time_s": 6171.999,
+     "mean_abs_pixel_diff": 1.859,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 240,
+     "offset_frames": 0,
+     "full_time_s": 6174.001,
+     "mean_abs_pixel_diff": 2.189,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 360,
+     "offset_frames": 0,
+     "full_time_s": 6176.003,
+     "mean_abs_pixel_diff": 1.749,
+     "sha256_equal": false
+    },
+    {
+     "section_frame": 479,
+     "offset_frames": 0,
+     "full_time_s": 6177.988,
+     "mean_abs_pixel_diff": 0.662,
+     "sha256_equal": false
+    }
+   ],
+   "mean_mad": 9.044
+  }
+ ],
+ "reading": "13 of 15 frames match at offset 0 with MAD 0.66 to 3.25 (re-encode noise; the sections were cut with --force-keyframes-at-cuts, so no hash can be equal). The two misses are the first frames of s004113 and s006170. A cut-edge effect is not proven: s002056's first frame, also a forced-keyframe cut, matched at offset 0. The acceptance reading was made after the measurement (the lead, 2026-12-02)."
+}

@@ -438,12 +438,24 @@ def test_the_cv_source_is_byte_identical_in_every_committed_version_since_it_was
         assert json.dumps(old, sort_keys=True) == now, f"the CV test source changed in {sha[:8]}"
 
 
-def test_the_cv_test_games_are_in_no_other_source():
+def test_the_cv_test_games_appear_only_in_the_original_and_level1_keys():
+    # PLAN.md D233: the guard narrows for the sealed Level 1 key. The 4 original CV test games may appear in the
+    # original broadcast key and in the Level 1 key (R.LEVEL1) only; every other source keeps the original assertion,
+    # and every other game of the Level 1 key is an identity-record game (admitted by the committed identity record).
     data = committed()["sources"]
     cv = set(data[R.BROADCAST_CV]["games"])
     for name, src in data.items():
-        if name != R.BROADCAST_CV:
+        if name not in (R.BROADCAST_CV, R.LEVEL1):
             assert not cv & set(src["games"]), name
+    if R.LEVEL1 in data:
+        level1 = data[R.LEVEL1]
+        meta = {m["sportvu"]: m for m in level1["games_meta"].values()}
+        admitted = {g for g, _ in json.loads((REPO / "reports" / "research" /
+                                               "p8_level1_identity.json").read_text())["admitted"]}
+        for g in level1["games"]:
+            if g not in cv:
+                assert meta[g]["identity"] == "record" and meta[g].get("identity_record_sha256"), g
+                assert g in admitted, g
 
 
 def test_no_tracked_code_names_a_cv_test_game_or_video():
