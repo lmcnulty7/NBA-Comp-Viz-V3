@@ -1,5 +1,9 @@
 {
  "what": "P8 T2-S: stage 0 of T2, the stored-record ceiling (docs/research/P8_t2.md section 10); report only",
+ "git": {
+  "head": "39fa46c66e121a65754c84c4f26dad4b10898832",
+  "tools_clean": true
+ },
  "games": {
   "gsw_cha_2016": {
    "rows_all": 25531,

@@ -1,7 +1,7 @@
 {
  "what": "P8 D2-S: the stored-file bound replacing D2's build run (docs/research/P8_d2_falsifier.md section 8); report only",
  "git": {
-  "head": "d941677664c3944e189c7d5dd16d007dacdc85b2",
+  "head": "39fa46c66e121a65754c84c4f26dad4b10898832",
   "tools_clean": true
  },
  "pilot_windows": 31,
@@ -205,6 +205,7 @@
  },
  "rule": {
   "cha": -0.009131515354326021,
+  "bkn": -0.012461780351644369,
   "pooled": -0.011337156498755887,
   "gate": {
    "game": -0.01,

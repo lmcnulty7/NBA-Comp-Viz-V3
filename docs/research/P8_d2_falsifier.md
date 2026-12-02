@@ -107,7 +107,7 @@ It does not train, does not change the production build, and does not use hou_cl
 build candidate: running the teacher at inference would multiply the build's detector time, which is not proposed.
 Only E1b's pilot follows from a pass.
 
-## 8. D2-S: the stored-file bound that replaces the build run (2026-12-01; the lead's decision after the design review; registered before the tool exists)
+## 8. D2-S: the stored-file bound that replaces the build run (2026-12-01; the lead's decision after the design review; registered before the tool ran)
 
 **Why it replaces sections 3 to 6.** The design review judged D2 "not worth running as designed", and the lead
 accepted that. Stored files already bound D2. Under D2's merge rule (r23 has priority at IoU 0.5), the union keeps
@@ -154,6 +154,8 @@ Its job is to state the answer under a fixed, checked computation, not to discov
 
 **8.4 The rule.**
 - If U on cha is above -0.010, or U pooled is above -0.020 (D183's gate, on the point estimates), then:
+  (Corrected 2026-12-01 after the ml-review: D183's game clause covers every game, so bkn above -0.010 also fails
+  the gate. The code checks it as of 39fa46c6.)
   - D2 is answered from stored files, and no build is run;
   - E1b stays stopped under D183;
   - the detection line has no lever left from this teacher;
@@ -174,7 +176,9 @@ Its job is to state the answer under a fixed, checked computation, not to discov
 **8.6 Cost and record.** Stored files only, on the system python with no lock, in seconds. Tool
 tools/p8_d2s.py, tests tests/test_p8_d2s.py, record reports/research/p8_d2s.json.
 
-**8.7 Result (2026-12-01; tool at d9416776; record reports/research/p8_d2s.json).**
+**8.7 Result (2026-12-01; tool at d9416776; record reports/research/p8_d2s.json, rerun at 39fa46c6 after the ml-review
+with the bkn clause, changing only its rule block and git head).**
+- Scope: this is a bound on the C1 presence reach only. It covers C1 misses, feet through H_truth, and no foot_stab.
 - The run: stored files only, on the system python with no lock, in about 1 s.
   - The pilot windows reproduce D209's pilot record: 31 windows, 14 on cha and 17 on bkn, all with sampled C1 misses.
   - 233 sampled frames and 309 sampled C1 misses.
@@ -182,7 +186,9 @@ tools/p8_d2s.py, tests tests/test_p8_d2s.py, record reports/research/p8_d2s.json
   - None of posefoot's 5 undetermined windows is in the pilot set.
   - Only cha and bkn were read.
 - **The rule (8.4), on the masked union's points:**
-  - U on cha is -0.0091 against -0.010. U pooled is -0.0113 against -0.020.
+  - U on cha is -0.0091 against -0.010. U on bkn is -0.0125, which passes the game clause. U pooled is -0.0113
+    against -0.020.
+  - cha fails by 0.0009, and its interval [-0.0144, -0.0039] spans the gate.
   - The gate fails, so the reading is **"the presence route alone, at inference, does not clear D183's gate"**. D2 is
     answered from stored files: no build is run, E1b stays stopped under D183, and the detection line has no lever
     left from this teacher.
@@ -206,6 +212,8 @@ tools/p8_d2s.py, tests tests/test_p8_d2s.py, record reports/research/p8_d2s.json
   - C1c: 63.2 against 166.8 of 509.2;
   - C1a_own: 4.6 against 4.6 of 27.3;
   - C1b: 0 of 28.1.
-- Post hoc, not ruled: the teacher alone would reach about twice what the union keeps. Most of the loss is where r23
-  already holds a box at IoU 0.5 on the same spot, the occluder's box in C1a_other. That is what a priority merge
-  costs, and why an inference union cannot carry the teacher's reach.
+- Post hoc, not ruled (corrected 2026-12-01 after the ml-review): every reach the union loses against the teacher alone
+  is a merge drop, where an r23 box overlaps the teacher's box at IoU 0.5 or more.
+  - Sampled, that is 42 of 92, split 21 in C1a_other and 21 in C1c.
+  - Scaled, C1c loses more (103.5) than C1a_other (85.6). The earlier wording said the loss was mostly C1a_other,
+    and that was wrong.
