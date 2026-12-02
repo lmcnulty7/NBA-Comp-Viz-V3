@@ -68,9 +68,10 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Iter-Deformable-DETR
    (S2-I) reads kill: headline increment -0.0003 on cha against a ceiling of -0.0087 (D221). The CrowdHuman-detector
    line is closed for these sources and the label audit is finished, Lucien chose option (f) (D222):
-   placement and near-camera bias are closed as measured limits (D222), and ghosts too after G1's breakdown (D224). Open:
-   the team line (T2, a training-free relabel, in design review) and the detection line (D2's build run judged not
-   worth running; a stored-file bound decides it, D223). A detector recall arm stays paused under D183 until a
+   placement and near-camera bias are closed as measured limits (D222), and ghosts too after G1's breakdown (D224). Open on
+   paper: the team line and the detection line, but neither has a lever left from current sources (D225): the held
+   teacher at inference does not clear D183's gate, and denser crops cannot reach the team bar. Next direction is
+   Lucien's call (Level 3 GPU work, Level 1 footage, or a new design for the team line). A detector recall arm stays paused under D183 until a
    new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
@@ -133,6 +134,9 @@ method) if a new full-game collection appears.
 
 ## Lessons and priors
 
+- Bound before you build. Twice in a day (D2, T2) a design review showed that stored records already decided a run
+  of hours: compute the stored-record ceiling under the run's own rule first, and run only if it can reach the bar
+  (D225). A track-weighted signal (T1's M2) can point at a lever that a row-weighted metric cannot see.
 - An out-of-domain detector that finds the same people is not a new label source. Iter-Deformable-DETR boxed 0.977
   of r23's hits yet reached about 7 percent of the misses the in-domain teacher leaves, with 27 ghosts per frame
   (D221, post hoc counts in 14.12). A build smoke without weights and a key check before the probe catch load
