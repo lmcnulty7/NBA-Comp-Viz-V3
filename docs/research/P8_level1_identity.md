@@ -123,6 +123,8 @@ A game admitted here but failing stage T later is "not measured" under the seal'
 - **The remaining video:** 5ehjglPdY2g, the gsw_bkn_2015 re-upload. It is on the committed list only because the
   development guard names the registered upload alone (a gap reported to the lead). It is a development video, not a
   test video, and it cannot be admitted, since BKN at GSW is not among its meetings.
+- **Stated plainly (added 2026-12-01 at the lead's ruling):** a development re-upload slipped the guard and was checked
+  in run 2. It was rejected, and it could not be admitted.
 
 ## 6. Dated note: the guard gap, the compiled record and the yield (2026-12-01, the lead's decision)
 
@@ -159,3 +161,30 @@ A game admitted here but failing stage T later is "not measured" under the seal'
   - S1's games are not among the meetings (section 3), so an upload of an S1 game would also land in that row.
   - Whether these videos are other seasons, other games, S1 uploads or unreadable scorebugs is not separated here.
     Separating it would mean reading more, which this pass does not do.
+
+## 7. Dated correction: the run-2 record stands (2026-12-01, the lead's ruling; supersedes section 6's record lines)
+
+- The lead ruled that the record of run 2 (1b81bde9) stands. The compiled record of 343d4dfc, which marked 5ehjglPdY2g
+  "excluded" by the guard fix, is superseded. The guard fix is not applied retroactively, and the verdict counts stay as
+  run.
+- reports/research/p8_level1_identity.json is the record of 1b81bde9 with two fields added by record --as-run
+  (335305f3), which recomputes the decisions and admitted games from the stored files without the exclusion and checks
+  them equal to that record:
+  - a plain note: "a development re-upload slipped the guard and was checked in run 2; rejected; it could not be
+    admitted";
+  - a read-only reason breakdown of the 24 rejections.
+- **Counts as run:** 1 confirmed and admitted (11.22.2015 TOR at LAC, Staples), 24 rejected.
+- **The guard fix (f4055460)** stands for any later use of this tool: dev_games, Track A's confirmed uploads and
+  P8_FEASIBILITY's known re-uploads are refused, and a test checks 5ehjglPdY2g.
+- **Reasons for the 24 rejections** (stored moments only; no verdict changes):
+
+  | Reason | Videos |
+  |---|---|
+  | frames read, but no meeting matched at any moment | 19 |
+  | one meeting matched at only 1 or 2 moments | 3 |
+  | different meetings matched at different moments | 2 |
+  | no frames read | 0 |
+
+  Why 1 of 25 is low: every video was downloaded and read, and 19 read frames that matched no meeting of the listed
+  teams at any moment. That is the pattern of Track A's rejections (51 of 57 matched no candidate). The causes (another
+  season, another game, an S1 upload, or an unreadable scorebug) are not separated without reading more.

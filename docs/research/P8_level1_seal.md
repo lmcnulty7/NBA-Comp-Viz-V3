@@ -52,11 +52,15 @@ followed the second review; v2 is 164d778e and v1 is 4934a890.
   rows are computed and held back (section 4, G).
 - **Enlargement:** the identity pass (docs/research/P8_level1_identity.md v2). It could add at most 5 games, MIA +1,
   TOR +2 and Staples +2.
-  - **Result (reports/research/p8_level1_identity.json, 7eb46200):** 1 admitted, 11.22.2015 TOR at LAC for Staples. 23
-    were rejected and 1 development re-upload was excluded by the guard fix.
+  - **Result (reports/research/p8_level1_identity.json, the run-2 record of 1b81bde9 with a note and reasons added at
+    335305f3):** 1 of 25 admitted, 11.22.2015 TOR at LAC for Staples, and 24 rejected.
+  - One of the 24 is a development re-upload that slipped the guard and was checked in run 2. It was rejected and could
+    not be admitted, and the guard now refuses it.
   - The enlarged set is 5 games in 3 arenas: MIA 2, TOR 1, Staples 2. Toronto gains nothing.
-  - The yield is low (1 of 24) mostly because 18 of the 23 rejected videos read frames that matched no meeting at any
-    moment, as Track A's rejections did (identity design, section 6).
+  - **Why 1 of 25:** every video was read, and 19 of the 24 rejected read frames that matched no meeting of the listed
+    teams at any moment. That is Track A's pattern, where 51 of 57 rejections matched nothing. 3 matched one meeting at
+    only 1 or 2 moments, and 2 matched different meetings at different moments (identity design, section 7). Whether
+    these are other seasons, other games, S1 uploads or unreadable scorebugs is not separated.
   - Admitted games can live only in the new sealed key (section 6): tests/test_research_testset.py pins the original
     broadcast_cv_2015_16 key to exactly 4 games, and that test is not changed.
 - **Not in any sealed set:** hou_cle_2016 (reserved, D203; its rows are quoted only as a forecast), the spent games
