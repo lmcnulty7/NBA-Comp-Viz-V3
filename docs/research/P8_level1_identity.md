@@ -98,3 +98,28 @@ A game admitted here but failing stage T later is "not measured" under the seal'
 - **Disclosure:** every video read past metadata here is listed in the seal's section 8. The admitted games go into
   the manifest Lucien signs, and only into the new sealed key: a test pins the original broadcast_cv_2015_16 key to 4
   games.
+
+## 5. Dated note: the cap and the second run (2026-12-01, the lead's decision)
+
+- **The measured rate:** the run ("p8 level1 identity run") went slower than projected. The first videos took about 7
+  to 9 minutes each, against the projected 2 to 4. The likely cause is that each video's OCR step starts a fresh
+  easyocr worker, which reloads its model. The whole run averaged about 6.3 minutes over 24 videos.
+- **The stop:** it hit its in-process cap of 150 lock minutes (9,014 lock s) after 24 of the 25 "ok" videos. As
+  registered, it wrote no repository record.
+- **The decision:** the record must cover all 25 videos, because admission over a partial subset could depend on
+  processing order rather than date order.
+- **The second run:**
+  - a second run under the lock, run --go --resume, with a new cap of **120 lock minutes**, set in code
+    (RESUME_CAP_S) before any further verdict is used;
+  - it reuses a finished identity.json only if it is whole and belongs to its committed row (the same video, listing
+    key, listed_under and rule, three moments, and a decision that recomputes the same), and redoes anything else;
+  - it checks only the rest, then writes the one record over all 25, with admit_order applied once by the registered
+    rule, and with "runs": 2 and the reused count.
+- **Unchanged:** how a verdict is reached; only the cap and the chunking changed.
+- **Disclosure:** when the lead chose this route (about 18:08), the verdicts reported to the lead were the first 2,
+  both rejected, and they played no part in the choice. By the time this note was written, the author had seen all 24
+  finished verdicts (23 rejected, 1 confirmed and admissible) and reported them. The route was fixed before that and is
+  not changed by them.
+- **The remaining video:** 5ehjglPdY2g, the gsw_bkn_2015 re-upload. It is on the committed list only because the
+  development guard names the registered upload alone (a gap reported to the lead). It is a development video, not a
+  test video, and it cannot be admitted, since BKN at GSW is not among its meetings.

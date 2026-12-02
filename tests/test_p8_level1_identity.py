@@ -143,3 +143,22 @@ def test_no_door_no_test_root_name_and_no_position_truth_or_score():
         assert word not in src, word
     from sportvu.manifest import MIN_BROADCAST_S
     assert L.CAP_PER_ARENA == 3 and L.FULL_MIN_S == MIN_BROADCAST_S == 2400
+
+
+def test_resume_reuses_only_whole_matching_records(tmp_path):
+    row = {"video": "goodVid0001", "source": "youtube", "key": [1, 0, 0], "listed_under": ["01.01.2016.CHA.at.TOR"]}
+    good = {"video": "goodVid0001", "key": [1, 0, 0], "listed_under": ["01.01.2016.CHA.at.TOR"], "rule": L.RULE,
+            "moments": [{}, {}, {}], "status": "rejected", "game": None, "decision": "rejected"}
+    d = tmp_path / "youtube_goodVid0001"
+    d.mkdir()
+    (d / "identity.json").write_text(json.dumps(good))
+    assert L.load_finished(row, tmp_path) == good
+    for bad in ({**good, "key": [2, 0, 0]}, {**good, "listed_under": []}, {**good, "rule": "old"},
+                {**good, "video": "otherVid001"}, {**good, "moments": [{}, {}]}, {k: v for k, v in good.items()
+                                                                                   if k != "decision"},
+                {**good, "decision": "confirmed_admissible"}):
+        (d / "identity.json").write_text(json.dumps(bad))
+        assert L.load_finished(row, tmp_path) is None
+    (d / "identity.json").write_text("{partial")
+    assert L.load_finished(row, tmp_path) is None
+    assert L.RESUME_CAP_S == 120 * 60

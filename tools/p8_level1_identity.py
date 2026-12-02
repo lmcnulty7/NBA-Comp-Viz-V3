@@ -35,6 +35,8 @@ S1_PER_ARENA = {"MIA": 2, "TOR": 1, "Staples": 1}                   # counts onl
 FULL_MIN_S = 2400                                                   # sportvu.manifest.MIN_BROADCAST_S, frozen
 MIN_PER_VIDEO, MAX_PER_VIDEO = 2.0, 4.0                             # minutes, Track A's identity runs
 LIST_FILE = "p8_level1_identity_candidates.json"
+RULE = "PLAN.md D130, D135, D138 (tools.p8_identity) with P8_level1_identity.md's guard and inclusion rule"
+RESUME_CAP_S = 120 * 60                                            # the second run's cap, set before any verdict is used
 
 
 def home_of(game: str) -> str:
@@ -314,7 +316,7 @@ def check_video(row: dict, folder: Path) -> dict:
         v = {"status": "not_downloaded", "game": None}
     rec = {**{k: row[k] for k in ("video", "source", "key", "listed_under")}, "meetings": cands, "moments": moments,
            **v, "decision": decide(v), "date": dt.date.today().isoformat(),
-           "rule": "PLAN.md D130, D135, D138 (tools.p8_identity) with P8_level1_identity.md's guard and inclusion rule"}
+           "rule": RULE}
     atomic_write(d / "identity.json", json.dumps(rec, indent=1))
     return rec
 
@@ -338,6 +340,27 @@ def admit_order(admissible: list) -> list:
     return out
 
 
+def reusable(rec, row: dict) -> bool:
+    """A finished identity.json is reused only if it is whole and belongs to the committed row: the same video, key,
+    listed_under and rule, three moments, a status and a decision. Anything else is redone."""
+    if not isinstance(rec, dict):
+        return False
+    same = (rec.get("video") == row["video"] and list(rec.get("key") or []) == list(row["key"])
+            and rec.get("listed_under") == row["listed_under"] and rec.get("rule") == RULE)
+    whole = (len(rec.get("moments") or []) == 3 and bool(rec.get("status")) and bool(rec.get("decision"))
+             and rec.get("decision") == decide(rec))
+    return same and whole
+
+
+def load_finished(row: dict, folder: Path):
+    p = folder / f"{row['source']}_{row['video']}" / "identity.json"
+    try:
+        rec = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    return rec if reusable(rec, row) else None
+
+
 def cmd_run(args) -> dict:                                              # pragma: no cover (network; after the GO)
     import time
     from tools.p8_common import REPO, atomic_write
@@ -350,11 +373,16 @@ def cmd_run(args) -> dict:                                              # pragma
     rows = [r for r in lst["rows"] if r["format"] == "ok"]
     folder = out_root()
     folder.mkdir(parents=True, exist_ok=True)
-    est = projection(len(rows))["minutes_high"] * 60
-    t0, recs = time.time(), []
+    cap = RESUME_CAP_S if args.resume else 1.5 * projection(len(rows))["minutes_high"] * 60
+    t0, recs, reused = time.time(), [], 0
     for row in rows:
-        if time.time() - t0 > 1.5 * est:
-            raise SystemExit(f"{WHO}: past 1.5 times the estimate; stopped")
+        old = load_finished(row, folder) if args.resume else None
+        if old is not None:
+            recs.append(old)
+            reused += 1
+            continue
+        if time.time() - t0 > cap:
+            raise SystemExit(f"{WHO}: past the {cap / 60:.0f}-minute cap; stopped")
         recs.append(check_video(row, folder))
     admissible = [(r["game"], r["video"], r["key"]) for r in recs if r["decision"] == "confirmed_admissible"]
     admitted = admit_order(admissible)
@@ -362,7 +390,8 @@ def cmd_run(args) -> dict:                                              # pragma
                    "or score", "date": dt.date.today().isoformat(), "list_sha256": lst["sha256"],
            "videos_checked": len(recs), "decisions": {k: sum(r["decision"] == k for r in recs)
                                                       for k in sorted({r["decision"] for r in recs})},
-           "admitted": admitted, "cap_per_arena": CAP_PER_ARENA, "seconds": round(time.time() - t0, 1)}
+           "admitted": admitted, "cap_per_arena": CAP_PER_ARENA, "seconds": round(time.time() - t0, 1),
+           "runs": 2 if args.resume else 1, "resumed": reused, "checked_this_run": len(recs) - reused}
     text = json.dumps(out, indent=1)
     if find_private(text):
         raise SystemExit(f"{WHO}: the record holds private data")
@@ -375,8 +404,10 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog=WHO)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("count")
-    for name in ("list", "run"):
-        sub.add_parser(name).add_argument("--go", action="store_true", help="only after the lead's GO")
+    sub.add_parser("list").add_argument("--go", action="store_true", help="only after the lead's GO")
+    r = sub.add_parser("run")
+    r.add_argument("--go", action="store_true", help="only after the lead's GO")
+    r.add_argument("--resume", action="store_true", help="reuse whole identity.json files of committed rows; 120 min cap")
     a = ap.parse_args(argv)
     {"count": cmd_count, "list": cmd_list, "run": cmd_run}[a.cmd](a)
 
