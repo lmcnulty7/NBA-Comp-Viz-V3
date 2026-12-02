@@ -130,10 +130,17 @@ def level1_seal_hash(src: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
+LEVEL1_CONTRACT = "contract"     # the sealed root's stand-in for DATA_ROOT: copies of the contract files the run reads
+LEVEL1_CONTRACT_MANIFEST = f"{LEVEL1_CONTRACT}/sportvu_contract/manifest.json"
+
+
 def level1_files(game: str) -> tuple:
     """The files a Level 1 key must pin for each game, relative to its data root: the video, the SportVU archive (its
-    git blob is rechecked at the seal check) and the moments parsed from it."""
-    return (f"video/{game}.mp4", f"sportvu/{game}.7z", f"sportvu/{game}_moments.json")
+    git blob is rechecked at the seal check), the moments parsed from it, and the game's play-by-play copied from the
+    contract at sealing (the run never reads DATA_ROOT). The contract manifest (LEVEL1_CONTRACT_MANIFEST) and every
+    identity candidate's play-by-play are pinned too (level1_problem, the seal check)."""
+    return (f"video/{game}.mp4", f"sportvu/{game}.7z", f"sportvu/{game}_moments.json",
+            f"{LEVEL1_CONTRACT}/sportvu_contract/{game}_pbp.parquet")
 
 
 LEVEL1_MIN_ARENAS = 2       # the futility gate of the sealed key (D227 (2)); 1 only for the rehearsal's one-game key
@@ -165,12 +172,18 @@ def level1_problem(src: dict, cv_src: dict | None = None, committed: bool = Fals
             return f"a game's identity is not one of {LEVEL1_IDENTITY}"
         if m.get("identity") == "record" and not m.get("identity_record_sha256"):
             return "an identity record is named without its sha256"
+    if committed:                      # D230 X2 (a): S1's games by the frozen rule, the admitted game by its record
+        s1 = set((cv_src or {}).get("games") or [])
+        for t, m in meta.items():
+            want = "d85_selection" if m.get("sportvu") in s1 else "record"
+            if m.get("identity") != want:
+                return "the committed key's identities must be d85_selection for S1's games and record otherwise"
     rehearsal = bool(meta) and all(m.get("identity") == "by_hand_rehearsal" for m in meta.values())
     if src.get("min_arenas") not in ((LEVEL1_MIN_ARENAS, 1) if rehearsal and not committed else (LEVEL1_MIN_ARENAS,)):
         return f"min_arenas must be {LEVEL1_MIN_ARENAS}" + ("" if committed else " (1 only for a rehearsal key)")
     pins = src.get("files_sha256") or {}
-    if any(f not in pins for g in games for f in level1_files(g)):
-        return "files_sha256 does not cover every game's video, archive and moments"
+    if any(f not in pins for g in games for f in level1_files(g)) or LEVEL1_CONTRACT_MANIFEST not in pins:
+        return "files_sha256 does not cover every game's video, archive, moments and play-by-play, and the contract"
     homes = {h for hs in (src.get("arena_homes") or {}).values() for h in hs}
     if any(_home_of(g) not in homes for g in games):
         return "a game lies outside the key's arenas"
@@ -458,8 +471,9 @@ def _resumable(experiment: str, source: str, chain_path, testset_path=None, ledg
         raise SystemExit(f"{experiment}: the ledger records a release; it cannot be resumed")
     data = _load(testset_path)
     key = data["sources"][source]
-    if mine[0].get("sha256") != key["sha256"]:
-        raise SystemExit(f"{experiment}: the started entry was not made with this key")
+    if mine[0].get("sha256") != key["sha256"] or mine[0].get("key_sha256") != key["key_sha256"] or \
+            mine[0].get("pins_sha256") != key["pins_sha256"]:
+        raise SystemExit(f"{experiment}: the started entry was not made with this key and these pins")
     root = _checked_root(source, data_root, testset_path) if key.get("files_sha256") else None
     recs = read_chain(chain_path)
     if not recs or recs[0]["prev"] != f"genesis:{key['manifest_sha256']}":
@@ -538,6 +552,42 @@ def _run_level1(experiment, source, key, root, scorer, testset_path, ledger_path
         _SCORING, _SEALED, _LIFT, _LEDGER_P = None, None, False, None
 
 
+def is_committed_run(testset_path=None, ledger_path=None) -> bool:
+    """True when score_once or resume_once would run on the committed test set and ledger (the guard lift's case)."""
+    return _committed_paths(testset_path, ledger_path)
+
+
+def finish_released(experiment: str, source: str, chain_path, result_path, testset_path=None, ledger_path=None) -> dict:
+    """A started Level 1 entry whose chain holds a "released" record (a crash after the release, before score_once
+    finished the entry): finished from the pinned result file, when its sha256 is the released one. Never rescored;
+    the result is read, not recomputed."""
+    if source != LEVEL1:
+        raise SystemExit(f"finish_released is for {LEVEL1} only")
+    mine = [e for e in _ledger(ledger_path) if e["experiment"] == experiment and e["source"] == source]
+    if len(mine) != 1 or mine[0].get("status") != "started":
+        raise SystemExit(f"{experiment} has no single started entry on {source}")
+    key = _load(testset_path)["sources"][source]
+    if mine[0].get("key_sha256") != key["key_sha256"]:
+        raise SystemExit(f"{experiment}: the started entry was not made with this key")
+    recs = read_chain(chain_path)
+    if not recs or recs[0]["prev"] != f"genesis:{key['manifest_sha256']}":
+        raise SystemExit(f"{experiment}: the checkpoint chain does not start from the sealed manifest")
+    rel = [r for r in recs if r["body"].get("kind") == "released"]
+    if len(rel) != 1:
+        raise SystemExit(f"{experiment}: the chain holds no single released record; resume_once is the door")
+    b = Path(result_path).read_bytes()
+    if hashlib.sha256(b).hexdigest() != rel[0]["body"].get("result_sha256"):
+        raise SystemExit(f"{experiment}: the result file is not the released one")
+    summary = {**json.loads(b)["summary"], "result_sha256": rel[0]["body"]["result_sha256"],
+               "chain_head": rel[0]["hash"]}
+    release = {k: rel[0]["body"][k] for k in ("level2_sha256", "result_sha256")}
+    _update_entry(ledger_path, experiment, source, status="scored", summary=summary,
+                  release=mine[0].get("release") or {**release, "chain_head": rel[0]["hash"]},
+                  finished_from="the released result file (finish_released); not rescored",
+                  scored_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+    return summary
+
+
 def record_checkpoint(n: int, head: str) -> None:
     """Inside the Level 1 scorer: the chain's length and head hash, kept in the ledger entry (resume_once refuses a
     chain shorter than this)."""
@@ -588,6 +638,8 @@ def score_once(experiment: str, source: str, scorer, testset_path=None, ledger_p
     entry = {"experiment": experiment, "source": source, "sha256": data["sources"][source]["sha256"],
              "games": len(games), "started_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
              "status": "started"}
+    if source == LEVEL1:               # resume_once requires the same key and pins
+        entry.update(key_sha256=data["sources"][source]["key_sha256"], pins_sha256=data["sources"][source]["pins_sha256"])
     entries.append(entry)
     p.parent.mkdir(parents=True, exist_ok=True)
     _write_atomic(p, entries)
@@ -608,11 +660,31 @@ def score_once(experiment: str, source: str, scorer, testset_path=None, ledger_p
     return summary
 
 
+def full_sync(fd: int) -> None:
+    """fsync, with F_FULLFSYNC where the platform has it (macOS: through the drive's cache)."""
+    import fcntl
+    try:
+        fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+    except (AttributeError, OSError):
+        os.fsync(fd)
+
+
+def durable_replace(part: Path, path: Path) -> None:
+    """Sync part, rename it onto path, sync the folder."""
+    with open(part, "rb") as f:
+        full_sync(f.fileno())
+    os.replace(part, path)
+    fd = os.open(str(path.parent), os.O_RDONLY)
+    try:
+        full_sync(fd)
+    finally:
+        os.close(fd)
+
+
 def _write_atomic(path: Path, entries: list) -> None:
-    import os
     part = path.with_name(path.name + ".part")
     part.write_text(json.dumps(entries, indent=2) + "\n")
-    os.replace(part, path)
+    durable_replace(part, path)
 
 
 ELO_STATE_MODULE = "tools.research_winprob_elo"        # the only caller of elo_state_games_2024_25 (D89)

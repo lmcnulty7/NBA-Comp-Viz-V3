@@ -65,6 +65,12 @@ class FakePipe:
             raise MemoryError("a procedure failure")
         if p.get("error") == name:
             raise RuntimeError("a non-kill error 1.234")
+        if p.get("varying") == name:
+            raise RuntimeError(f"a varying error {len(self.calls)}")
+        if p.get("guard") == name:
+            raise SystemExit("tools.p8_frozen: 1 broadcast CV test item(s) reached development code")
+        if p.get("oserror") == name:
+            raise FileNotFoundError("a file the step needs is missing")
         if p.get("stop") == name:
             raise O.StageStop(f"{name} stopped")
         if p.get("cap_in") == name:
@@ -80,6 +86,10 @@ class FakePipe:
 
     def files(self, tag, stage):
         return dict(self.filemap.get((tag, stage), {}))
+
+    def quarantine(self, tag, stage, rels):
+        self.calls.append(("quarantine", tag))
+        return len(rels)
 
     def __getattr__(self, name):
         if name in O.STEPS_T + O.STEPS_B and name not in ("accept_ab", "check_c", "layout"):
@@ -319,12 +329,14 @@ def temp_testset(tmp_path, key_src=None, name="testset.json"):
 def built_key(tmp_path, games, homes, identity="d85_selection", manifest="a" * 64, min_arenas=2):
     root = tmp_path / "root"
     files = []
-    for g in games:
-        for rel in R.level1_files(g):
-            (root / rel).parent.mkdir(parents=True, exist_ok=True)
-            (root / rel).write_bytes(hashlib.sha256((g + rel).encode()).digest())
-            files.append(rel)
+    for rel in [f for g in games for f in R.level1_files(g)] + [R.LEVEL1_CONTRACT_MANIFEST]:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(hashlib.sha256(rel.encode()).digest())
+        files.append(rel)
     meta = {g: {"tag": f"lv1t{i}", "video_id": f"vidx{i}", "identity": identity} for i, g in enumerate(sorted(games))}
+    if identity == "record":
+        for m in meta.values():
+            m["identity_record_sha256"] = "r" * 64
     return R.build_level1_key(meta, homes, root, files, manifest, min_arenas), root
 
 
@@ -340,7 +352,7 @@ def test_the_key_builder_seals_games_tags_meta_and_pins(tmp_path):
     R.add_level1_key(src, ts)
     data = R._load(ts)
     assert data["sources"][R.LEVEL1]["games"] == sorted(FAKE_GAMES)
-    assert R.file_pins(R.LEVEL1, ts) == src["files_sha256"] and len(src["files_sha256"]) == 15
+    assert R.file_pins(R.LEVEL1, ts) == src["files_sha256"] and len(src["files_sha256"]) == 5 * 4 + 1
     assert data["sources"][R.BROADCAST_CV] == R._load()["sources"][R.BROADCAST_CV]
     with pytest.raises(SystemExit):
         R.add_level1_key(src, ts)                                       # written once
@@ -635,7 +647,7 @@ def test_a_clean_run_meets_level1_prints_progress_only_and_holds_level2_back(tmp
     recs = R.read_chain(out / "chain.jsonl")
     assert recs[-1]["body"]["kind"] == "released" and recs[-1]["hash"] == summary["chain_head"]
     kinds = [r["body"]["kind"] for r in recs]
-    assert kinds[:2] == ["genesis", "seal"] and kinds.count("start") == 5 + 5 + 5
+    assert kinds[:2] == ["genesis", "seal"] and "start" not in kinds and kinds.count("tick") >= 5 * len(O.STEPS_T)
     assert len([r for r in recs if r["body"].get("stage") == "T" and r["body"]["kind"] == "stage"]) == 5
     for g in summary["games"].values():
         assert g["layouts_tried"] == list(L.LAYOUTS12) and g["layout"] == "espn17_720"
@@ -714,16 +726,31 @@ def test_caps_between_steps_inside_a_step_and_after_a_finished_stage(tmp_path):
     assert gs[late]["status"] == "use"                                  # T finished: its A and B result stands
 
 
-def test_the_cap_on_resume_counts_from_the_stored_start(tmp_path):
+def test_the_cap_counts_active_lock_seconds_summed_across_a_resume_and_never_the_downtime(tmp_path):
     key = make_key()
     tag = key["tags"][sorted(FAKE_GAMES)[0]]
     t = {"now": 0.0}
+
+    class Slow(FakePipe):
+        def label(self, tag_):
+            self._step("label", tag_)
+            if tag_ == tag:
+                t["now"] += 0.6 * O.T_CAP_S                            # 0.6 of the cap, once per process
+            return {}
+    pipe = Slow({tag: {"oom": "fit"}})
+    with pytest.raises(MemoryError):
+        run(tmp_path / "sum", pipe=pipe, clock=lambda: t["now"], key=key)
+    t["now"] += 10 * O.T_CAP_S                                         # downtime: never counted
+    summary, _, _ = run(tmp_path / "sum", pipe=pipe, clock=lambda: t["now"], key=key, resume=True)
+    g = summary["games"][tag]
+    assert g["status"] == "not measured" and g["reason"].startswith("cap")   # 0.6 before + 0.6 after the crash
+    t["now"] = 0.0
     pipe = FakePipe({tag: {"oom": "fit"}})
     with pytest.raises(MemoryError):
-        run(tmp_path, pipe=pipe, clock=lambda: t["now"], key=key)
-    t["now"] = O.T_CAP_S + 10                                          # the resume comes after the cap
-    summary, _, _ = run(tmp_path, pipe=pipe, clock=lambda: t["now"], key=key, resume=True)
-    assert summary["games"][tag]["status"] == "not measured" and summary["games"][tag]["reason"].startswith("cap")
+        run(tmp_path / "down", pipe=pipe, clock=lambda: t["now"], key=key)
+    t["now"] += 10 * O.T_CAP_S
+    summary, _, _ = run(tmp_path / "down", pipe=pipe, clock=lambda: t["now"], key=key, resume=True)
+    assert summary["games"][tag]["status"] == "use"                    # downtime alone never caps
 
 
 def test_ruling_x1_a_an_error_twice_drops_the_game_and_the_run_goes_on_disclosed(tmp_path):
@@ -732,7 +759,10 @@ def test_ruling_x1_a_an_error_twice_drops_the_game_and_the_run_goes_on_disclosed
     tag = key["tags"][sorted(FAKE_GAMES)[0]]
     summary, pipe, lines = run(tmp_path, {tag: {"error": "label"}})
     assert summary["games"][tag]["status"] == "not measured: error"
-    assert pipe.calls.count(("label", tag)) == 2 and summary["outcome"] == D.MET
+    assert pipe.calls.count(("label", tag)) == 2 and summary["outcome"] == D.MET    # the same error twice
+    varied, vpipe, _ = run(tmp_path / "v", {tag: {"varying": "label"}})
+    assert vpipe.calls.count(("label", tag)) == O.MAX_ATTEMPTS == 3              # different errors: a third try
+    assert varied["games"][tag]["status"] == "not measured: error"
     log = (tmp_path / "logs" / "level1_errors.log").read_text()
     assert "1.234" in log and not any("1.234" in ln for ln in lines)   # the traceback goes to the sealed log only
     assert O.ERROR_NOTE in summary["disclosures"] and summary["rulings"] == O.RULINGS
@@ -760,15 +790,37 @@ def test_a_record_that_no_longer_matches_its_checkpoint_stops_the_decision(tmp_p
         run(tmp_path, pipe=pipe, key=key, resume=True)
 
 
-def test_files_read_by_later_stages_must_hash_as_at_their_checkpoint(tmp_path):
+def test_changed_files_on_resume_get_one_recorded_redo_of_the_stage(tmp_path):
     key = make_key()
     t0 = key["tags"][sorted(FAKE_GAMES)[0]]
     pipe = FakePipe({t0: {"oom": "rebuild"}}, files={(t0, "T"): {"labels/x.json": "1"}})
     with pytest.raises(MemoryError):
         run(tmp_path, pipe=pipe, key=key)
     pipe.filemap[(t0, "T")] = {"labels/x.json": "2"}
-    with pytest.raises(O.ProcedureStop, match="changed since"):
-        run(tmp_path, pipe=pipe, key=key, resume=True)
+    pipe.calls.clear()
+    summary, pipe, _ = run(tmp_path, pipe=pipe, key=key, resume=True)
+    assert summary["outcome"] == D.MET and ("quarantine", t0) in pipe.calls and ("identity", t0) in pipe.calls
+    recs = R.read_chain(tmp_path / "level1" / "chain.jsonl")
+    redo = [r["body"] for r in recs if r["body"]["kind"] == "redo"]
+    assert len(redo) == 1 and redo[0]["stage"] == "T" and redo[0]["changed"] == 1
+    # a second change of the same stage, or a redo that reads another outcome, stops for review
+    pipe2 = FakePipe({t0: {"oom": "rebuild"}}, files={(t0, "T"): {"labels/x.json": "1"}})
+    with pytest.raises(MemoryError):
+        run(tmp_path / "b", pipe=pipe2, key=key)
+    pipe2.filemap[(t0, "T")] = {"labels/x.json": "2"}
+    pipe2.plan[t0] = {"B": False}
+    with pytest.raises(O.ProcedureStop, match="another outcome"):
+        run(tmp_path / "b", pipe=pipe2, key=key, resume=True)
+
+
+def test_guard_exits_and_environment_errors_are_procedure_stops_not_game_errors(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    with pytest.raises(O.ProcedureStop, match="guard"):
+        run(tmp_path / "g", {tag: {"guard": "sync"}})
+    with pytest.raises(FileNotFoundError):
+        run(tmp_path / "o", {tag: {"oserror": "sync"}})
+    assert issubclass(FileNotFoundError, O.KEEP_RAISING) and OSError in O.KEEP_RAISING
 
 
 def test_the_seal_check_runs_on_every_start_and_a_failure_is_never_checkpointed(tmp_path):
@@ -868,11 +920,19 @@ def test_identity_follows_the_key_and_ruling_x2_a(tmp_path, monkeypatch):
         p.identity(tag)                                                 # the record does not admit this video
     assert e.value.status == "unused"
     p.meta[tag]["identity"] = "d85_selection"                          # S1's four: the frozen rule runs (X2 (a))
-    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d: {"status": "rejected", "game": None})
+    (tmp_path / "manifest.json").write_text(json.dumps({"data": {}}))
+    with pytest.raises(O.ProcedureStop, match="candidates"):
+        p.identity(tag)
+    game = p.meta[tag]["sportvu"]
+    (tmp_path / "manifest.json").write_text(json.dumps({"data": {game: {"identity_candidates": [game]}}}))
+    seen = []
+    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d, pinned=None: (seen.append(pinned),
+                                                                                  {"status": "rejected", "game": None})[1])
     with pytest.raises(O.StageStop) as e:
         p.identity(tag)
     assert e.value.status == "unused"
-    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d: {"status": "confirmed", "game": game})
+    assert seen == [[game]]                                             # the manifest's pinned candidates
+    monkeypatch.setattr(O, "identity_ocr", lambda video, game, d, pinned=None: {"status": "confirmed", "game": game})
     assert p.identity(tag)["ruling"] == "X2 (a)"
 
 
@@ -910,13 +970,15 @@ def test_the_run_lock_refuses_a_live_holder_and_the_session_restores_the_environ
     from tools import p8_frozen as F
     work = tmp_path / "work"
     work.mkdir()
-    (work / "level1.pid").write_text(json.dumps({"pid": os.getppid(), "ended": False}))
+    live = {"pid": os.getppid(), "ended": False, "boot": O.boot_time(), "start": O.proc_start(os.getppid())}
+    (work / "level1.pid").write_text(json.dumps(live))
     assert O.lock_held(work)
     with pytest.raises(O.ProcedureStop):
         with O.run_lock(work):
             pass
-    (work / "level1.pid").write_text(json.dumps({"pid": os.getppid(), "ended": True}))
-    assert not O.lock_held(work)
+    for dead in ({**live, "boot": "1"}, {**live, "start": "Thu Jan  1 00:00:00 1970"}, {**live, "ended": True}):
+        (work / "level1.pid").write_text(json.dumps(dead))                # another boot, a reused pid, or ended
+        assert not O.lock_held(work)
     p = real_pipe(tmp_path)
     monkeypatch.setattr(R, "sealed_active", lambda: make_key())
     monkeypatch.setattr(F, "install_paths", lambda root=None: F.layout(root))
@@ -1129,15 +1191,15 @@ def test_the_committed_key_pins_min_arenas_2_and_only_a_temporary_rehearsal_key_
                        min_arenas=1)
     temp = temp_testset(tmp_path, src, "temp.json")
     assert R._load(temp)["sources"][R.LEVEL1]["min_arenas"] == 1        # a temporary rehearsal key: allowed
+    good, _ = built_key(tmp_path / "c", FAKE_GAMES, FAKE_HOMES, identity="record")
     for value in (1, 3, 0, None):
-        bad = json.loads(json.dumps(src))
+        bad = json.loads(json.dumps(good))
         bad["min_arenas"] = value
         bad["key_sha256"] = R.level1_seal_hash(bad)
         committed = temp_testset(tmp_path, bad, f"committed_{value}.json")
         monkeypatch.setattr(R, "TESTSET_FILE", committed)
         with pytest.raises(SystemExit, match="min_arenas"):
             R._load()
-    good, _ = built_key(tmp_path / "c", FAKE_GAMES, FAKE_HOMES)
     monkeypatch.setattr(R, "TESTSET_FILE", temp_testset(tmp_path, good, "committed_good.json"))
     assert R._load()["sources"][R.LEVEL1]["min_arenas"] == 2
     edited = json.loads(json.dumps(good))
@@ -1157,3 +1219,243 @@ def test_the_run_must_live_in_a_dedicated_worktree_on_a_detached_head(tmp_path):
     assert any("allowlist" in p for p in M.worktree_verdict(wt, main, True, True, ["tools/p8_level1_orch.py"]))
     here = M.worktree_problems(M.git("rev-parse", "HEAD").strip())
     assert any("detached" in p for p in here)                           # this branch checkout is not a run worktree
+
+
+# ── re-review fixes on f9e86459 ─────────────────────────────────────────────────────────────────────────────────────
+def test_resume_refuses_a_key_or_pins_other_than_the_started_entrys(tmp_path):
+    src, root, ts, led, work = started(tmp_path)
+    entry = json.loads(led.read_text())[0]
+    assert entry["key_sha256"] == src["key_sha256"] and entry["pins_sha256"] == src["pins_sha256"]
+    other, _ = built_key(tmp_path / "k2", FAKE_GAMES, FAKE_HOMES, manifest="c" * 64)   # the same games, another key
+    assert other["sha256"] == src["sha256"] and other["key_sha256"] != src["key_sha256"]
+    ts2 = temp_testset(tmp_path, other, "other.json")
+    resume_refused(work, ts2, led, root, "this key and these pins")
+
+
+def test_the_committed_key_names_s1_games_by_the_frozen_rule_and_never_by_hand(tmp_path):
+    games = R._load()["sources"][R.BROADCAST_CV]["games"]
+    cv = R._load()["sources"][R.BROADCAST_CV]
+    s1 = games[0]
+    home = s1.split(".")[-1]
+    src, _ = built_key(tmp_path, [s1], {"arena": [home]}, identity="d85_selection")
+    assert R.level1_problem(src, cv, committed=True) is None
+    for kind in ("record", "by_hand_rehearsal"):
+        bad = json.loads(json.dumps(src))
+        bad["games_meta"][src["tags"][s1]].update(identity=kind, identity_record_sha256="r" * 64)
+        bad["key_sha256"] = R.level1_seal_hash(bad)
+        assert "identities" in R.level1_problem(bad, cv, committed=True)
+    mixed, _ = built_key(tmp_path / "m", FAKE_GAMES, FAKE_HOMES, identity="record")
+    t = mixed["tags"][FAKE_GAMES[0]]
+    mixed["games_meta"][t]["identity"] = "by_hand_rehearsal"               # by hand on one game only
+    mixed["key_sha256"] = R.level1_seal_hash(mixed)
+    assert "identities" in R.level1_problem(mixed, cv, committed=True)
+
+
+def manifest_for(src, **over):
+    g = src["games"]
+    pins = src["files_sha256"]
+    man = {"set": {"games": list(g), "arena_homes": src["arena_homes"]},
+           "data": {x: {"video_sha256": pins[f"video/{x}.mp4"], "moments_sha256": pins[f"sportvu/{x}_moments.json"],
+                        "pbp_sha256": pins[f"contract/sportvu_contract/{x}_pbp.parquet"]} for x in g},
+           "contract_manifest_sha256": pins[R.LEVEL1_CONTRACT_MANIFEST], "candidate_pbp_sha256": {}}
+    man.update(over)
+    return man
+
+
+def test_the_seal_check_requires_the_key_to_agree_with_the_manifests_set_and_data(tmp_path):
+    src, _ = built_key(tmp_path, FAKE_GAMES, FAKE_HOMES)
+    assert O.key_vs_manifest(src, manifest_for(src)) == []
+    assert "set.games" in O.key_vs_manifest(src, manifest_for(src, set={"games": FAKE_GAMES[:4],
+                                                                         "arena_homes": FAKE_HOMES}))
+    assert "set.arena_homes" in O.key_vs_manifest(src, manifest_for(src, set={"games": FAKE_GAMES,
+                                                                               "arena_homes": {"a": ["QXA"]}}))
+    man = manifest_for(src)
+    man["data"][FAKE_GAMES[0]]["video_sha256"] = "0" * 64
+    assert any("video_sha256" in p for p in O.key_vs_manifest(src, man))
+    man = manifest_for(src)
+    man["data"][FAKE_GAMES[0]]["identity_candidates"] = ["10.30.2015.QQQ.at.QQR"]    # a candidate's pbp unpinned
+    assert any("candidate" in p for p in O.key_vs_manifest(src, man))
+    assert "contract_manifest_sha256" in O.key_vs_manifest(src, manifest_for(src, contract_manifest_sha256="x"))
+
+
+def test_nothing_under_data_root_is_opened_inside_the_scorer(tmp_path):
+    import pandas as pd
+    drive = tmp_path / "drive"
+    (drive / "sportvu_contract").mkdir(parents=True)
+    f = drive / "sportvu_contract" / "m.json"
+    f.write_text("{}")
+    pq = drive / "sportvu_contract" / "g_pbp.parquet"
+    pd.DataFrame({"period": [1]}).to_parquet(pq)
+    with O.no_data_root(str(drive)):
+        with pytest.raises(O.ProcedureStop):
+            open(f).read()
+        with pytest.raises(O.ProcedureStop):
+            pd.read_parquet(pq)
+        (tmp_path / "ok.txt").write_text("fine")                       # anything else opens
+    assert open(f).read() == "{}" and len(pd.read_parquet(pq)) == 1    # the guard ends with the block
+
+
+def test_stage_contract_copies_every_pinned_contract_file_for_the_run(tmp_path, monkeypatch):
+    from tools import p8_level1_manifest as M
+    drive = tmp_path / "drive" / "sportvu_contract"
+    drive.mkdir(parents=True)
+    names = ["manifest.json"] + [f"{g}_pbp.parquet" for g in FAKE_GAMES[:2] + ["10.30.2015.QAA.at.QQQ"]]
+    for n in names:
+        (drive / n).write_bytes(n.encode())
+    monkeypatch.setattr(O, "identity_candidates", lambda g: sorted({g, "10.30.2015.QAA.at.QQQ"}))
+    the_set = {"games": FAKE_GAMES[:2], "identity": {FAKE_GAMES[0]: "d85_selection", FAKE_GAMES[1]: "record"}}
+    out = M.stage_contract(the_set, tmp_path / "sealed", tmp_path / "drive")
+    assert sorted(out) == sorted(f"contract/sportvu_contract/{n}" for n in names)
+    for n in names:
+        assert (tmp_path / "sealed" / "contract" / "sportvu_contract" / n).read_bytes() == n.encode()
+    pins = M.contract_pins(the_set, tmp_path / "sealed")
+    assert set(pins["candidate_pbp_sha256"]) == {FAKE_GAMES[0], "10.30.2015.QAA.at.QQQ"}
+
+
+def test_identity_ocr_runs_the_frozen_rule_end_to_end_with_only_the_video_tools_ocr_and_data_faked(
+        tmp_path, monkeypatch):
+    import subprocess as sp
+    from tools import p8_identity as I
+    from tools import p8_scorebug as SB
+    game, other = "11.01.2015.QAA.at.QXA", "12.20.2015.QXA.at.QAA"
+    monkeypatch.setattr(O, "identity_candidates", lambda g: sorted({g, other}))
+    events = {game: [(1, 720.0, "0-0"), (1, 600.0, "10-8")], other: [(1, 720.0, "0-0"), (1, 600.0, "2-2")]}
+    monkeypatch.setattr(SB, "pbp", lambda g: events[g])
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd[0])
+        if cmd[0] == "ffprobe":
+            return sp.CompletedProcess(cmd, 0, stdout="2000.0\n", stderr="")
+        out = Path(cmd[-1])
+        if "fps=1" in cmd:
+            for i in (1, 2, 3):
+                (out.parent / out.name.replace("%02d", f"{i:02d}")).write_bytes(b"jpg")
+        else:
+            out.write_bytes(b"mp4")
+        return sp.CompletedProcess(cmd, 0, stdout="", stderr="")
+    monkeypatch.setattr(O.subprocess, "run", run)
+    monkeypatch.setattr(I, "ocr_dir", lambda d: {j.name: ["1ST", "8:20", "10", "8"] for j in Path(d).glob("*_f*.jpg")})
+    d = tmp_path / "id"
+    v = O.identity_ocr(tmp_path / "v.mp4", game, d, pinned=[game, other])
+    assert v["status"] == "confirmed" and v["game"] == game and len(v["moments"]) == 3
+    assert sorted(p.name for p in d.iterdir()) == ["m000500", "m001000", "m001500"]    # whole folders only
+    with pytest.raises(O.ProcedureStop, match="candidates"):
+        O.identity_ocr(tmp_path / "v.mp4", game, d, pinned=[game])
+    monkeypatch.setattr(I, "ocr_dir", lambda d: {j.name: ["1ST", "8:20", "2", "2"] for j in Path(d).glob("*_f*.jpg")})
+    v = O.identity_ocr(tmp_path / "v.mp4", game, tmp_path / "id2", pinned=[game, other])
+    assert v["status"] != "confirmed" or v["game"] != game
+    (tmp_path / "id3" / ".m000500.part").mkdir(parents=True)            # a partial folder of a killed run
+    O.identity_ocr(tmp_path / "v.mp4", game, tmp_path / "id3", pinned=[game, other])
+    assert not (tmp_path / "id3" / ".m000500.part").exists() and list((tmp_path / "id3").glob(".m000500.stale.*"))
+
+
+def test_the_rehearsal_identity_step_f0_judges_itself():
+    vid, tag = O.REHEARSAL_F0_REUPLOAD
+    ok = {"ok": True}
+    rows = [{"video": vid, "tag": tag, **ok}, {"video": "abc", "tag": "gsw_cha_2016", **ok}]
+    assert O.f0_verdict(rows, {"abc", vid})["passes"]
+    assert not O.f0_verdict(rows, {vid})["passes"]                       # no other Track A upload
+    assert not O.f0_verdict(rows[1:], {"abc"})["passes"]                 # no re-upload
+    assert not O.f0_verdict([rows[0], {**rows[1], "ok": False}], {"abc", vid})["passes"]
+
+
+def test_a_committed_run_uses_the_sealed_root_and_its_workspace_and_a_marker_blocks_a_second_fresh_run(
+        tmp_path, monkeypatch):
+    src, root, ts, led, work = door_setup(tmp_path)
+    monkeypatch.setattr(R, "TESTSET_FILE", ts)
+    monkeypatch.setattr(R, "LEDGER_FILE", led)
+    monkeypatch.setattr(R, "level1_root", lambda: root)
+    with pytest.raises(SystemExit, match="sealed root and its own workspace"):
+        O.main(["run", "--work", str(tmp_path / "elsewhere")])
+    (root / O.STARTED_MARKER).write_text("{}")
+    with pytest.raises(SystemExit, match="started marker"):
+        O.main(["run"])
+    assert not led.exists()
+
+
+def test_the_scorer_writes_the_started_marker_before_anything_else(tmp_path, monkeypatch):
+    key = make_key()
+    monkeypatch.setattr(R, "sealed_active", lambda: key)
+
+    class Boom:
+        def __init__(self, *a, **k):
+            raise ValueError("stop here")
+    monkeypatch.setattr(O, "RealPipeline", Boom)
+    with pytest.raises(SystemExit):
+        O.make_scorer(tmp_path / "root", tmp_path / "work", tmp_path / "m.json", resume=False)(key["games"])
+    assert json.loads((tmp_path / "root" / O.STARTED_MARKER).read_text())["experiment"] == O.EXPERIMENT
+
+
+def test_the_ledgers_count_never_runs_ahead_of_the_durable_chain(tmp_path):
+    seen = []
+    path = tmp_path / "level1" / "chain.jsonl"
+    hooks = type("H", (), {"checkpoint": staticmethod(lambda n, head: seen.append(
+        (n, len(R.read_chain(path)), R.read_chain(path)[-1]["hash"] == head))), "release": staticmethod(lambda r: None)})
+    run(tmp_path, hooks=hooks)
+    assert seen and all(n == on_disk and same for n, on_disk, same in seen)
+
+
+def test_a_released_but_unfinished_entry_is_finished_from_its_result_and_never_rescored(tmp_path):
+    src, root, ts, led, work = door_setup(tmp_path)
+    pipe = FakePipe()
+
+    def scorer(games):
+        hooks = O.ledger_hooks()
+
+        def release(rel):
+            raise MemoryError("power lost after the chain's release record")
+        hooks.release = release
+        return O.Run(R.sealed_active(), pipe, work / "level1", say=lambda s: None, hooks=hooks).go()
+    with pytest.raises(MemoryError):
+        R.score_once(O.EXPERIMENT, R.LEVEL1, scorer, ts, led, root)
+    chain, result = work / "level1" / "chain.jsonl", work / "level1" / "result.json"
+    resume_refused(work, ts, led, root, "released")
+    n = len(pipe.calls)
+    text = result.read_text()
+    result.write_text(text.replace('"outcome"', '"outcome" ', 1))
+    with pytest.raises(SystemExit, match="not the released one"):
+        R.finish_released(O.EXPERIMENT, R.LEVEL1, chain, result, ts, led)
+    result.write_text(text)
+    summary = R.finish_released(O.EXPERIMENT, R.LEVEL1, chain, result, ts, led)
+    entry = json.loads(led.read_text())[0]
+    assert entry["status"] == "scored" and summary["outcome"] == D.MET and "not rescored" in entry["finished_from"]
+    assert entry["release"]["result_sha256"] == summary["result_sha256"] and len(pipe.calls) == n
+    with pytest.raises(SystemExit):
+        R.finish_released(O.EXPERIMENT, R.LEVEL1, chain, result, ts, led)
+
+
+def test_head_is_rechecked_at_every_stage(tmp_path, monkeypatch):
+    from tools import p8_level1_manifest as M
+    p = real_pipe(tmp_path)
+    monkeypatch.setattr(M, "tree_problems", lambda: [])
+    monkeypatch.setattr(M, "git", lambda *a: "bbb\n")
+    p.head0 = "bbb"
+    p.tree_clean()
+    p.head0 = "aaa"
+    with pytest.raises(O.ProcedureStop, match="HEAD moved"):
+        p.tree_clean()
+
+
+def test_macos_automatic_updates_are_reported(monkeypatch):
+    import subprocess as sp
+    monkeypatch.setattr(O.subprocess, "run", lambda cmd, **k: sp.CompletedProcess(
+        cmd, 0, stdout="1\n" if cmd[-1] == "AutomaticallyInstallMacOSUpdates" else "0\n", stderr=""))
+    assert O.macos_auto_updates() == ["AutomaticallyInstallMacOSUpdates"]
+
+
+def test_the_rehearsal_run_refuses_until_f0_has_passed(tmp_path, monkeypatch):
+    key = make_key(games=FAKE_GAMES[:1], homes={"arena_x": ["QXA"]}, identity="by_hand_rehearsal", min_arenas=1)
+    p = real_pipe(tmp_path, key)
+    monkeypatch.setattr(O, "IMPORTS", ())
+    monkeypatch.setattr(O, "REPO", tmp_path)
+    monkeypatch.setattr(O, "macos_auto_updates", lambda: [])
+    monkeypatch.setattr(O.RealPipeline, "seal_check", lambda self: {"ok": True, "problems": []})
+    from tools import p8_frozen as F
+    monkeypatch.setattr(F, "install_paths", lambda root=None: F.layout(root))
+    with pytest.raises(SystemExit, match=r"F \(0\)"):
+        p.preflight()
+    f0 = tmp_path / O.REHEARSAL_F0_FILE
+    f0.parent.mkdir(parents=True)
+    f0.write_text(json.dumps({"passes": True}))
+    p.preflight()

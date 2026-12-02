@@ -40,7 +40,7 @@ MANIFEST_REL = "reports/research/p8_level1_manifest.json"
 # data/harvest/games.json, reports/research/p8_registry.json, sportvu/splits.json, reports/r23_verification.json).
 CODE_ALLOW = (*LEVEL1_CHANGING, MANIFEST_REL, "docs/", "PLAN.md")
 WORKTREES_DIR = "nba-v3-worktrees"       # the run lives in a dedicated worktree there, never the main checkout (D44)
-COMPARED = ("code", "models", "constants", "libraries", "machine", "pbp_sha256")
+COMPARED = ("code", "models", "constants", "libraries", "machine")      # data: the key's pins (key_vs_manifest)
 IDENTITY_RECORDS = ("reports/research/p8_level1_identity.json", "reports/research/p8_level1_identity_candidates.json")
 REPO_MODELS = ("models/player_detector.pt", "models/court_grid_snapped.pt", "models/thresholds.json")
 MAIN_MODELS = ("models/court_grid_r23.pt", "models/trained_head_v2.joblib")
@@ -182,18 +182,10 @@ def machine_section() -> dict:
     return {"machine": platform.machine(), "system": platform.system(), "macos": platform.mac_ver()[0] or None}
 
 
-def pbp_section(sportvu_games: list, data_root=None) -> dict:
-    """The play-by-play files the scorer reads (tools.p8_scorecard.pbp_events: DATA_ROOT/sportvu_contract)."""
-    root = Path(data_root or os.environ["DATA_ROOT"]) / "sportvu_contract"
-    return {g: (sha256_file(root / f"{g}_pbp.parquet") if (root / f"{g}_pbp.parquet").exists() else None)
-            for g in sorted(sportvu_games)}
-
-
 def current(key: dict, data_root=None) -> dict:
     """The sections the seal check recomputes at run time, for the key's games."""
     return {"code": code_section(), "models": models_section(), "constants": constants_section(),
-            "libraries": libraries_section(), "machine": machine_section(),
-            "pbp_sha256": pbp_section(list(key["games"]), data_root)}
+            "libraries": libraries_section(), "machine": machine_section()}
 
 
 def compare(sealed: dict, now: dict) -> list:
@@ -210,9 +202,40 @@ def compare(sealed: dict, now: dict) -> list:
     return out
 
 
+def candidates_of(the_set: dict) -> dict:
+    """The frozen identity rule's candidates of every game whose identity is D85's selection (X2 (a))."""
+    from tools.p8_level1_orch import identity_candidates
+    return {g: identity_candidates(g) for g in sorted(the_set["games"])
+            if (the_set.get("identity") or {}).get(g) == "d85_selection"}
+
+
+def stage_contract(the_set: dict, sealed_root: Path, data_root=None) -> list:
+    """Sealing only (the lead's step): copy the contract manifest and the play-by-play of every game and every
+    identity candidate from DATA_ROOT into <sealed root>/contract/sportvu_contract/, each written whole and renamed
+    into place (the run never reads DATA_ROOT). -> the copied paths, relative to the sealed root, for the key's pins."""
+    import shutil
+    from tools.research_testset import LEVEL1_CONTRACT, LEVEL1_CONTRACT_MANIFEST
+    src = Path(data_root or os.environ["DATA_ROOT"]) / "sportvu_contract"
+    names = {"manifest.json"} | {f"{g}_pbp.parquet" for g in the_set["games"]} | \
+        {f"{c}_pbp.parquet" for cs in candidates_of(the_set).values() for c in cs}
+    out = []
+    dest = Path(sealed_root) / LEVEL1_CONTRACT / "sportvu_contract"
+    dest.mkdir(parents=True, exist_ok=True)
+    for n in sorted(names):
+        part = dest / (n + ".part")
+        shutil.copyfile(src / n, part)
+        os.replace(part, dest / n)
+        out.append(f"{LEVEL1_CONTRACT}/sportvu_contract/{n}")
+    assert LEVEL1_CONTRACT_MANIFEST in out
+    return out
+
+
 def data_section(the_set: dict, sealed_root: Path) -> dict:
-    """Sealing only: the sha256 and probed format of each video and the sha256 of each moments file under the sealed
-    data root (the paths the key's files_sha256 pins)."""
+    """Sealing only: the sha256 and probed format of each video, the sha256 of each moments file and of each game's
+    play-by-play copy under the sealed data root (the paths the key's files_sha256 pins), and the identity candidates
+    of S1's games."""
+    from tools.research_testset import LEVEL1_CONTRACT
+    cands = candidates_of(the_set)
     out = {}
     for g in sorted(the_set["games"]):
         v, m = sealed_root / "video" / f"{g}.mp4", sealed_root / "sportvu" / f"{g}_moments.json"
@@ -221,8 +244,20 @@ def data_section(the_set: dict, sealed_root: Path) -> dict:
                                capture_output=True, text=True, timeout=120)
         out[g] = {"video": f"video/{g}.mp4", "video_sha256": sha256_file(v),
                   "format": json.loads(probe.stdout or "{}").get("streams"),
-                  "moments": f"sportvu/{g}_moments.json", "moments_sha256": sha256_file(m)}
+                  "moments": f"sportvu/{g}_moments.json", "moments_sha256": sha256_file(m),
+                  "pbp_sha256": sha256_file(sealed_root / LEVEL1_CONTRACT / "sportvu_contract" / f"{g}_pbp.parquet")}
+        if g in cands:
+            out[g]["identity_candidates"] = cands[g]
     return out
+
+
+def contract_pins(the_set: dict, sealed_root: Path) -> dict:
+    """Sealing only: the sha256 of the contract manifest copy and of every identity candidate's play-by-play copy."""
+    from tools.research_testset import LEVEL1_CONTRACT
+    base = Path(sealed_root) / LEVEL1_CONTRACT / "sportvu_contract"
+    return {"contract_manifest_sha256": sha256_file(base / "manifest.json"),
+            "candidate_pbp_sha256": {c: sha256_file(base / f"{c}_pbp.parquet")
+                                     for cs in candidates_of(the_set).values() for c in cs}}
 
 
 def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = False, data_root=None) -> dict:
@@ -248,19 +283,25 @@ def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = Fals
            "code": code_section(), "models": models_section(), "constants": constants_section(),
            "libraries": libraries_section(), "machine": machine_section(),
            "data": data_section(the_set, sealed_root) if with_data else None,
-           "pbp_sha256": pbp_section(the_set["games"], data_root) if with_data else None}
+           **(contract_pins(the_set, sealed_root) if with_data else {})}
     return man
 
 
 def main(argv=None) -> int:
     from tools.research_testset import level1_root
     ap = argparse.ArgumentParser(prog=f"python -m {WHO}")
-    ap.add_argument("command", choices=("build",))
+    ap.add_argument("command", choices=("build", "stage-contract"))
     ap.add_argument("--set", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=None)
     ap.add_argument("--with-data", action="store_true")
+    ap.add_argument("--root", default=None, help="the sealed root (default: the Level 1 key's; a rehearsal's own)")
     a = ap.parse_args(argv)
-    man = build(json.loads(Path(a.set).read_text()), level1_root(), a.with_data)
+    root = Path(a.root) if a.root else level1_root()
+    the_set = json.loads(Path(a.set).read_text())
+    if a.command == "stage-contract":
+        print(json.dumps({"copied": stage_contract(the_set, root)}, indent=1))
+        return 0
+    man = build(the_set, root, a.with_data)
     Path(a.out).write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
     print(json.dumps({"out": Path(a.out).name, "sha256": sha256_file(Path(a.out))}))
     return 0

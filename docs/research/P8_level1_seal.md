@@ -422,3 +422,43 @@ reports/research/p8_level1_rehearsal_replay_gsw_bkn_2015.json and ..._gsw_cha_20
   rounding is for display only.
 - Disclosed with the result: the 10 percent label kill is effectively 0 percent, because the frozen fit needs every
   synced section labelled. A section still failing after its retries leaves the game without a complete fit (check B).
+
+**Second review of the build (2026-12-01).** Changes from the re-review of f9e86459. The lead decided the lines
+marked "the lead's decision".
+- 2026-12-01, the lead's decision: an environment error (OSError, which includes a missing file and a full disk) is a
+  procedure stop, like the file checks D230 already excludes. The entry stays "started" and resume_once continues; no
+  game is spent on it.
+- 2026-12-01, the lead's decision: the run never reads the Drive mount. At sealing, the contract manifest and the
+  play-by-play of every game and every identity candidate are copied into the sealed root (contract/). They are pinned
+  in the key and the manifest, and DATA_ROOT points at the copies during the run. A file under the real DATA_ROOT
+  opened inside the scorer is a procedure stop.
+- 2026-12-01, the lead's decision: when files a later stage reads no longer hash as at their checkpoint on a resume, the
+  default is a recorded, reviewed redo of that game's stage. No number has been shown at that point. The files move to
+  failed/, a "redo" record goes into the chain, and the stage runs again. A second change of the same stage, or a redo
+  that reads another outcome, stops for review.
+- The started ledger entry holds the key's key_sha256 and pins_sha256, and resume_once refuses another key. The seal
+  check requires the key's games, arenas and video, moments and play-by-play pins to equal the manifest's. The
+  committed key's identities are d85_selection for S1's four games and record for 11.22.2015 TOR at LAC. Identity set
+  by hand is refused on any game of the committed key.
+- Caps count active lock seconds only. Elapsed time is recorded at every step and section boundary and summed across a
+  resume, so a crash's downtime never counts; scoring adds the builds' active seconds the same way.
+- One sealed root and one workspace. The committed key runs only on level1_root() and its default workspace. A
+  machine-wide marker under the sealed root, outside git, is written at "started". A fresh run refuses while it or a
+  chain exists.
+- Rehearsal step F (0), before F (3): the frozen identity rule on the gsw_bkn_2015 re-upload (5ehjglPdY2g) and on one
+  other Track A confirmed development upload, each against its true game's candidates. Both must confirm, judged in
+  code (reports/research/p8_level1_rehearsal_identity.json). The rehearsal run refuses until it passes. The identity
+  rule's frames are built in a scratch folder and renamed whole.
+- The run lock records the boot time and the process's start time, so a lock left by a crash or a reboot reads dead.
+- Writes use F_FULLFSYNC on macOS (the chain, the records and the ledger). The ledger's checkpoint count is written
+  only after the chain record is durable.
+- A guard or registry refusal inside a step is a procedure stop, never an X1 error. X1 counts as "the same error" a
+  repeat of the exception type and message; two different errors get a third attempt, and then X1 applies.
+- A started entry whose chain holds the release, but whose ledger entry is unfinished (a crash in between), is
+  finished from the pinned result file when its sha256 is the released one (research_testset.finish_released). It is
+  never rescored.
+- HEAD is rechecked at every stage, with the clean tree.
+
+**Runbook for the run.** Automatic macOS, Homebrew and pip updates are off for the whole run. The run uses the frozen
+CV interpreter and its pinned libraries only, and the seal check compares the libraries at every start. Preflight
+warns when macOS automatic updates are on.
