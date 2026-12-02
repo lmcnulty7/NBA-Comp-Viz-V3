@@ -52,10 +52,20 @@ def is_s1_game(game: str) -> bool:
 
 
 def is_s1_video(vid: str) -> bool:
-    """True when the video is one of S1's, by refuse_cv_test's own tokens (a video id holds no arena token)."""
-    from tools.research_testset import refuse_cv_test
+    """True only when the id is exactly one of S1's videos. refuse_test (exact game ids) cannot hold a video id, so the
+    video is recognised by refuse_cv_test on the id behind a one-letter prefix: the prefix defeats the home-code tag
+    rule (an id that merely starts "mia_" is not S1's), a YouTube or Bilibili id holds no ".at." arena token, and a test
+    video id is found inside the prefixed id only when the id is that video."""
+    from tools import research_testset as R
+    vid = str(vid)
     try:
-        refuse_cv_test([vid], WHO)
+        R.refuse_test([vid], WHO, source=R.BROADCAST_CV)
+    except SystemExit:
+        return True
+    if ".at." in vid:
+        return False
+    try:
+        R.refuse_cv_test(["x" + vid], WHO)
     except SystemExit:
         return True
     return False
@@ -136,12 +146,15 @@ def candidates(parts: list) -> dict:
 
 
 def meetings(teams: list, contract: dict) -> list:
-    """D138's uniqueness: every meeting of the two teams in the window, in either order (training, D85 and S1 games
-    alike), with spent games and broken archives left out."""
+    """D138's uniqueness: every meeting of the two teams in the window, in either order (training and non-S1 D85
+    games), with spent games, broken archives and S1's games left out, so the pass reads no test-game data before
+    sealing (the lead, 2026-12-01). A video must name exactly two teams."""
     from analytics.eval import is_heldout_game
-    a, b = teams[0], teams[-1]
+    if len(teams) != 2:
+        raise SystemExit(f"{WHO}: a video must name exactly two teams, not {teams}")
+    a, b = teams
     return sorted(n for n, g in contract.items() if g.get("status") == "ok" and {g.get("away"), g.get("home")} == {a, b}
-                  and not is_heldout_game(n))
+                  and not is_heldout_game(n) and not is_s1_game(n))
 
 
 def format_verdict(meta: dict) -> str:
@@ -192,18 +205,24 @@ def cmd_list(args) -> dict:                                             # pragma
     contract = SR.contract_games()
     rows = []
     for vid, e in sorted(c["videos"].items(), key=lambda kv: kv[1]["key"]):
+        row = {"video": vid, "source": e["source"], "key": e["key"], "listed_under": e["listed_under"],
+               "teams": e["teams"]}
+        if len(e["teams"]) != 2:                     # listings under different matchups: left out, not probed
+            rows.append({**row, "meetings": [], "duration": None, "height": None, "vcodec": None,
+                         "format": "teams_ambiguous"})
+            continue
         meta = SR.probe(e["source"], vid)
-        rows.append({"video": vid, "source": e["source"], "key": e["key"], "listed_under": e["listed_under"],
-                     "teams": e["teams"], "meetings": meetings(e["teams"], contract),
-                     "duration": meta.get("duration"), "height": meta.get("height"), "vcodec": meta.get("vcodec"),
-                     "format": format_verdict(meta)})
+        rows.append({**row, "meetings": meetings(e["teams"], contract), "duration": meta.get("duration"),
+                     "height": meta.get("height"), "vcodec": meta.get("vcodec"), "format": format_verdict(meta)})
     out = {"what": "P8 Level 1 identity pass: the candidate list, committed before any section download",
            "date": dt.date.today().isoformat(), "rows": rows, "left_out": c["left_out"], "sha256": list_hash(rows)}
     text = json.dumps(out, indent=1)
     if find_private(text):
         raise SystemExit(f"{WHO}: the list holds private data")
     atomic_write(REPO / "reports" / "research" / LIST_FILE, text)
-    print(json.dumps({"rows": len(rows), "format_ok": sum(r["format"] == "ok" for r in rows), "sha256": out["sha256"]}))
+    print(json.dumps({"rows": len(rows), "by_verdict": {k: sum(r["format"] == k for r in rows)
+                                                       for k in sorted({r["format"] for r in rows})},
+                      "sha256": out["sha256"]}))
     return out
 
 

@@ -58,16 +58,38 @@ def test_candidates_from_parts_with_a_fixed_key():
     assert c["left_out"] == {"s1_video": 1, "refused": 1, "condensed": 1, "s1_or_non_arena_game": 1}
 
 
-def test_meetings_cover_every_meeting_but_spent_and_broken():
+def test_meetings_leave_out_spent_broken_and_s1_and_need_two_teams():
     games, _ = s1()
     g0 = games[0]
     away, home = g0.split(".")[3], g0.split(".")[-1]
-    contract = {g0: {"status": "ok", "away": away, "home": home},                       # an S1 game: a candidate
+    contract = {g0: {"status": "ok", "away": away, "home": home},                       # S1: never read here
                 f"02.01.2016.{home}.at.{away}": {"status": "ok", "away": home, "home": away},   # a training game
                 f"03.01.2016.{away}.at.{home}": {"status": "broken", "away": away, "home": home},
                 "12.16.2015.PHX.at.GSW": {"status": "ok", "away": "PHX", "home": "GSW"}}
-    assert L.meetings([away, home], contract) == sorted([g0, f"02.01.2016.{home}.at.{away}"])
-    assert L.meetings(["PHX", "GSW"], contract) == []                                   # spent: never a candidate
+    assert L.meetings(sorted([away, home]), contract) == [f"02.01.2016.{home}.at.{away}"]
+    assert L.meetings(["GSW", "PHX"], contract) == []                                   # spent: never a candidate
+    for bad in (["CHA"], ["CHA", "MIA", "TOR"]):
+        with pytest.raises(SystemExit):
+            L.meetings(bad, contract)
+
+
+def test_a_video_listed_under_two_matchups_has_three_teams():
+    parts = [{"game": "01.01.2016.CHA.at.TOR", "class": "d85_test", "away": "CHA", "home": "TOR",
+              "sources": {"youtube": {"candidate_ids": [{"id": "sharedVid01", "length": "full"}]}}},
+             {"game": "01.05.2016.ORL.at.MIA", "class": "d85_test", "away": "ORL", "home": "MIA",
+              "sources": {"youtube": {"candidate_ids": [{"id": "sharedVid01", "length": "full"}]}}}]
+    v = L.candidates(parts)["videos"]["sharedVid01"]
+    assert len(v["teams"]) == 4                                         # cmd_list gives it "teams_ambiguous"
+    src = inspect.getsource(L.cmd_list)
+    assert '"teams_ambiguous"' in src and 'len(e["teams"]) != 2' in src
+
+
+def test_is_s1_video_is_exact():
+    _, vids = s1()
+    assert all(L.is_s1_video(v) for v in vids)
+    for other in ("mia_abcdefg", "tor_1234567", "lal-abcdefg", "LAC_xyzxyzx", "someVideoId1"):
+        assert not L.is_s1_video(other), other
+    L.refuse(["mia_abcdefg"])                                           # not dropped as S1
 
 
 def test_format_verdict():

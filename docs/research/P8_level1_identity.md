@@ -59,13 +59,20 @@ source).
 
 ## 3. Uniqueness and inclusion (fixed now)
 
-**Uniqueness (D138):** each video is checked against every meeting of its two teams in the window. That includes
-training, D85 and S1 games alike; spent games and broken archives are left out.
+**Uniqueness (D138):** each video is checked against every meeting of its two teams in the window: training games and
+non-S1 D85 games. Spent games, broken archives and S1's games are left out.
+- S1's games are left out by the lead's decision (2026-12-01), so the pass reads no test-game play-by-play before
+  sealing. The cost is small: a video of an S1 game would be wrongly confirmed as another meeting only if that other
+  game's score matched the scorebug at all 3 moments.
+- A video listed under more than one matchup (more than two teams across its listings) gets the format verdict
+  "teams_ambiguous" in the list. It is not probed and is left out.
+- S1's videos are recognised exactly. An id that merely starts with a home code (such as "mia_") is not dropped.
 
 A video's game joins S1 only if all of these hold:
 1. **Confirmed:** exactly one meeting matches at all 3 moments. Ambiguous and rejected videos are out.
-2. **Admissible:** the unique match is a D85-arena game that is not S1's. A video confirming as an S1 game is
-   recorded as "confirmed_s1_not_admitted", and one confirming as another game as "confirmed_other_not_admitted".
+2. **Admissible:** the unique match is a D85-arena game that is not S1's. A video confirming as a non-arena game is
+   recorded as "confirmed_other_not_admitted". The "confirmed_s1_not_admitted" decision stays in the code, but it cannot
+   occur now that S1 games are not candidates.
 3. **SportVU:** the game's archive is in the contract manifest and not broken (a meeting already requires this).
 4. **Order and cap:**
    - admissible games are taken in game-date order until an arena holds 3 games, counting S1's: MIA can gain 1, TOR 2
