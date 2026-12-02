@@ -1,36 +1,50 @@
-"""tools/p8_level1_identity.py (P8_level1_identity.md): the narrow guard, the candidates and the admission order."""
+"""tools/p8_level1_identity.py (P8_level1_identity.md): the narrow guard, the candidates, uniqueness, admission."""
 
 import inspect
+import json
 
 import pytest
 
 from tools import p8_level1_identity as L
+from tools import research_testset as R
 
 HOU = "01.15.2016.CLE.at." + "HOU"
 
 
-def test_refuse_spent_dev_hou_and_s1():
+def s1():
+    src = json.loads(R.TESTSET_FILE.read_text())["sources"][R.BROADCAST_CV]
+    return list(src["games"]), list(src["video_ids"].values())
+
+
+def test_refuse_spent_dev_hou_and_s1_videos():
+    games, vids = s1()
     for item in ("12.16.2015.PHX.at.GSW", "f8lAcHg6kk0",               # spent held-out game and its video
                  "01.04.2016.CHA.at.GSW", "hoPgMa02zB4",               # a development game and its video
                  HOU, "XDdGwBq0KB8",                                   # hou_cle_2016, reserved
-                 "12.25.2015.NOP.at.MIA", L.s1_video_ids()[0]):        # S1
+                 *vids):                                               # S1's videos
         with pytest.raises(SystemExit):
             L.refuse([item])
-    L.refuse(["01.01.2016.CHA.at.TOR", "someVideoId1"])                # a D85-arena candidate passes
+    L.refuse(["01.01.2016.CHA.at.TOR", "someVideoId1"])
 
 
-def test_admits_only_d85_arenas_not_s1():
-    assert L.admits("01.01.2016.CHA.at.TOR") and L.admits("11.20.2015.UTA.at.LAC") and L.admits("01.05.2016.ORL.at.MIA")
-    assert not L.admits("01.04.2016.CHA.at.GSW") and not L.admits(HOU) and not L.admits("12.09.2015.SAS.at.TOR")
+def test_s1_games_by_research_testset_not_by_name():
+    games, vids = s1()
+    assert all(L.is_s1_game(g) for g in games) and all(L.is_s1_video(v) for v in vids)
+    assert not L.is_s1_game("01.01.2016.CHA.at.TOR") and not L.is_s1_video("someVideoId1")
+    assert all(not L.admits(g) for g in games)
+    assert L.admits("01.01.2016.CHA.at.TOR") and L.admits("11.20.2015.UTA.at.LAC")
+    assert not L.admits("01.04.2016.CHA.at.GSW") and not L.admits(HOU)
 
 
-def test_candidates_from_parts():
-    s1v = L.s1_video_ids()[0]
+def test_candidates_from_parts_with_a_fixed_key():
+    games, vids = s1()
     parts = [
+        {"game": games[0], "class": "d85_test", "away": "X", "home": games[0][-3:],
+         "sources": {"youtube": {"candidate_ids": [{"id": "underS1game", "length": "full"}]}}},
         {"game": "01.01.2016.CHA.at.TOR", "class": "d85_test", "away": "CHA", "home": "TOR",
          "sources": {"youtube": {"candidate_ids": [{"id": "goodVid0001", "length": "full"},
                                                    {"id": "condVid0001", "length": "condensed"},
-                                                   {"id": s1v, "length": "full"},
+                                                   {"id": vids[0], "length": "full"},
                                                    {"id": "hoPgMa02zB4", "length": "full"}]}}},
         {"game": "01.20.2016.CHA.at.TOR", "class": "d85_test", "away": "CHA", "home": "TOR",
          "sources": {"youtube": {"candidate_ids": [{"id": "goodVid0001", "length": "full"}]}}},
@@ -39,39 +53,71 @@ def test_candidates_from_parts():
     ]
     c = L.candidates(parts)
     assert list(c["videos"]) == ["goodVid0001"]
-    assert c["videos"]["goodVid0001"]["listed_under"] == ["01.01.2016.CHA.at.TOR", "01.20.2016.CHA.at.TOR"]
-    assert c["left_out"] == {"s1_video": 1, "refused": 1, "condensed": 1, "not_admitted_game": 0}
+    v = c["videos"]["goodVid0001"]
+    assert v["listed_under"] == ["01.01.2016.CHA.at.TOR", "01.20.2016.CHA.at.TOR"] and v["key"] == [1, 0, 0]
+    assert c["left_out"] == {"s1_video": 1, "refused": 1, "condensed": 1, "s1_or_non_arena_game": 1}
 
 
-def test_candidate_games_and_format():
-    contract = {"01.01.2016.CHA.at.TOR": {"status": "ok", "away": "CHA", "home": "TOR"},
-                "03.01.2016.TOR.at.CHA": {"status": "ok", "away": "TOR", "home": "CHA"},
-                "02.01.2016.CHA.at.TOR": {"status": "broken", "away": "CHA", "home": "TOR"}}
-    assert L.candidate_games(["CHA", "TOR"], contract) == ["01.01.2016.CHA.at.TOR"]
-    assert L.format_ok({"height": 720, "vcodec": "avc1.64001f"})
-    assert not L.format_ok({"height": 480, "vcodec": "avc1"}) and not L.format_ok({"height": 720, "vcodec": "vp9"})
-    assert not L.format_ok({"error": "x"})
+def test_meetings_cover_every_meeting_but_spent_and_broken():
+    games, _ = s1()
+    g0 = games[0]
+    away, home = g0.split(".")[3], g0.split(".")[-1]
+    contract = {g0: {"status": "ok", "away": away, "home": home},                       # an S1 game: a candidate
+                f"02.01.2016.{home}.at.{away}": {"status": "ok", "away": home, "home": away},   # a training game
+                f"03.01.2016.{away}.at.{home}": {"status": "broken", "away": away, "home": home},
+                "12.16.2015.PHX.at.GSW": {"status": "ok", "away": "PHX", "home": "GSW"}}
+    assert L.meetings([away, home], contract) == sorted([g0, f"02.01.2016.{home}.at.{away}"])
+    assert L.meetings(["PHX", "GSW"], contract) == []                                   # spent: never a candidate
 
 
-def test_admit_order_caps_each_arena_at_three():
-    confirmed = [("01.05.2016.ORL.at.MIA", "a"), ("11.01.2015.X.at.MIA", "b"), ("01.01.2016.CHA.at.TOR", "c"),
-                 ("01.20.2016.CHA.at.TOR", "d"), ("02.01.2016.DEN.at.TOR", "e"), ("01.01.2016.CHA.at.TOR", "f"),
-                 ("12.01.2015.UTA.at.LAC", "g")]
-    out = L.admit_order(confirmed)
-    assert out == [("11.01.2015.X.at.MIA", "b"), ("12.01.2015.UTA.at.LAC", "g"), ("01.01.2016.CHA.at.TOR", "c"),
-                   ("01.20.2016.CHA.at.TOR", "d")]                       # MIA +1, TOR +2, Staples +1; c kept over f
+def test_format_verdict():
+    assert L.format_verdict({"duration": 2400, "height": 720, "vcodec": "avc1.64001f"}) == "ok"
+    assert L.format_verdict({"duration": 2399, "height": 720, "vcodec": "avc1"}) == "short"
+    assert L.format_verdict({"duration": 7000, "height": 480, "vcodec": "avc1"}) == "low_res"
+    assert L.format_verdict({"duration": 7000, "height": 720, "vcodec": "vp9"}) == "not_avc1"
+    assert L.format_verdict({"error": "x"}) == "probe_error"
+
+
+def test_decide_admits_only_a_non_s1_d85_arena_match():
+    games, _ = s1()
+    assert L.decide({"status": "confirmed", "game": games[0]}) == "confirmed_s1_not_admitted"
+    assert L.decide({"status": "confirmed", "game": "02.01.2016.MIA.at.CHA"}) == "confirmed_other_not_admitted"
+    assert L.decide({"status": "confirmed", "game": "01.01.2016.CHA.at.TOR"}) == "confirmed_admissible"
+    assert L.decide({"status": "ambiguous", "game": None}) == "ambiguous"
+
+
+def test_admit_order_caps_each_arena_at_three_with_the_listing_key():
+    admissible = [("01.05.2016.ORL.at.MIA", "a", [5, 0, 0]), ("11.01.2015.X.at.MIA", "b", [3, 0, 0]),
+                  ("01.01.2016.CHA.at.TOR", "c", [9, 0, 1]), ("01.20.2016.CHA.at.TOR", "d", [2, 0, 0]),
+                  ("02.01.2016.DEN.at.TOR", "e", [1, 0, 0]), ("01.01.2016.CHA.at.TOR", "f", [9, 0, 0]),
+                  ("12.01.2015.UTA.at.LAC", "g", [4, 0, 0])]
+    assert L.admit_order(admissible) == [("11.01.2015.X.at.MIA", "b"), ("12.01.2015.UTA.at.LAC", "g"),
+                                         ("01.01.2016.CHA.at.TOR", "f"), ("01.20.2016.CHA.at.TOR", "d")]
 
 
 def test_check_video_refuses_before_any_download(tmp_path):
-    with pytest.raises(SystemExit):
-        L.check_video("youtube", "hoPgMa02zB4", 7000.0, ["01.01.2016.CHA.at.TOR"], tmp_path)
-    with pytest.raises(SystemExit):
-        L.check_video("youtube", "goodVid0001", 7000.0, ["01.04.2016.CHA.at.GSW"], tmp_path)
+    _, vids = s1()
+    for bad in (vids[0], "hoPgMa02zB4", "XDdGwBq0KB8"):
+        with pytest.raises(SystemExit):
+            L.check_video({"video": bad, "source": "youtube", "key": [0, 0, 0], "listed_under": [],
+                           "meetings": [], "duration": 7000.0}, tmp_path)
     assert not any(tmp_path.iterdir())
 
 
-def test_reads_no_position_truth_or_score():
+def test_out_root_stays_outside_the_p8_workspace(tmp_path, monkeypatch):
+    monkeypatch.setenv("V3_P8_ROOT", str(tmp_path / "work"))
+    monkeypatch.setenv("V3_P8_L1ID_ROOT", str(tmp_path / "work" / "inside"))
+    with pytest.raises(SystemExit):
+        L.out_root()
+    monkeypatch.setenv("V3_P8_L1ID_ROOT", str(tmp_path / "sibling"))
+    assert L.out_root() == (tmp_path / "sibling").resolve()
+
+
+def test_no_door_no_test_root_name_and_no_position_truth_or_score():
     src = inspect.getsource(L)
-    for word in ("score_window", "truth_rows", "_moments.json", "p8_scorecard", "H_truth", "sportvu.truth"):
-        assert word not in src
-    assert L.CAP_PER_ARENA == 3 and L.S1_PER_ARENA == {"MIA": 2, "TOR": 1, "Staples": 1}
+    for word in ("cv_test_videos", "cv_test_dir", "cv_test_video(", "_p8-cvtest", "V3_P8_TEST_ROOT", "_load",
+                 "_test_games", "score_window", "truth_rows", "_moments.json", "p8_scorecard", "H_truth",
+                 "I.check(", "I.batch(", "I.work_dir"):
+        assert word not in src, word
+    from sportvu.manifest import MIN_BROADCAST_S
+    assert L.CAP_PER_ARENA == 3 and L.FULL_MIN_S == MIN_BROADCAST_S == 2400
