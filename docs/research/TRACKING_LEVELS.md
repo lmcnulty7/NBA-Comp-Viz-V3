@@ -68,8 +68,9 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    control and stopped, a gate-edge effect of a one-window control, not a domain gap (D220). Iter-Deformable-DETR
    (S2-I) reads kill: headline increment -0.0003 on cha against a ceiling of -0.0087 (D221). The CrowdHuman-detector
    line is closed for these sources and the label audit is finished, Lucien chose option (f) (D222):
-   placement and near-camera bias are closed as measured limits; the team line, the detection line and ghosts stay
-   open. A detector recall arm stays paused under D183 until a
+   placement and near-camera bias are closed as measured limits (D222), and ghosts too after G1's breakdown (D224). Open:
+   the team line (T2, a training-free relabel, in design review) and the detection line (D2's build run judged not
+   worth running; a stored-file bound decides it, D223). A detector recall arm stays paused under D183 until a
    new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
