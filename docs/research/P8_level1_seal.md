@@ -528,3 +528,15 @@ marked "the lead's decision".
   links.
 - The admitted game's video (11.22.2015 TOR at LAC) is copied into video/, not linked.
 - The seal check refuses any pinned file that is a link or resolves outside the root.
+
+**After the rehearsal (2026-12-02).**
+- 2026-12-02, the lead's decision, chosen over a code change that would need a new F (3): the 12 GB stop reads the
+  orchestrator's own RSS only, not its build children. The rehearsal measured about 1.4 GB as the largest single
+  process, with the builds running one at a time. During the sealed run, a read-only logger outside the run samples the
+  whole process tree's RSS and never stops the run.
+- 2026-12-02: the label builds measured 0.546 s per processed frame, against the design's 0.44. This game's stage T took
+  4.91 of its 7.8 cap hours, so a sealed game with about 140 or more label windows could reach the T cap and read "not
+  measured". The cap is unchanged.
+- 2026-12-02, sealing runbook: each sealed game's moments are parsed from its archive at sealing, as
+  tools.p8_frozen.step_moments does (sportvu.fetch.parse), never copied from another workspace. (The rehearsal copied
+  bkn's moments from the reference workspace; they equal a fresh parse of its archive.)
