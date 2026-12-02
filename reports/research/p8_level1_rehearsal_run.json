@@ -1,0 +1,48 @@
+{
+ "rehearsal": "seal v4 section 6 F (3)",
+ "result_sha256": "f4773ab12df951077d4e18fb022e7eda8f53bee75c927a8a41ef2b0a00ae8a8b",
+ "verdict": {
+  "abc_pass": true,
+  "checks": {
+   "coverage": {
+    "minimum": 0.95,
+    "pass": true,
+    "value": 0.998061463025258
+   },
+   "position_p50_ft": {
+    "pass": true,
+    "reference": 1.593,
+    "tolerance": 0.1,
+    "value": 1.593109369277954
+   },
+   "position_p90_ft": {
+    "pass": true,
+    "reference": 3.43,
+    "tolerance": 0.25,
+    "value": 3.430398941040039
+   }
+  },
+  "game": "lv1t1",
+  "layout_chosen": "csn_ba16_720",
+  "layout_registered": "csn_ba16_720",
+  "layout_same_as_registered": true,
+  "passes": true,
+  "status": "use"
+ },
+ "commit": "4e77bc1d9860e08c24aded7e1949b85eed9f49e7",
+ "manifest_sha256": "6a7b8adf06d9cd85f6737dcd626a058b259e0aa4087040691005bb0cbe8c4226",
+ "passes": true,
+ "planned_stop": {
+  "stage": "builds",
+  "signal": "SIGKILL",
+  "at": "2026-12-02T11:58:20Z",
+  "builds_started": "2026-12-02T11:48:20Z",
+  "chain_records": 57
+ },
+ "resume": {
+  "resume_once_calls": 1,
+  "resumed_at": "2026-12-02T11:58:54+00:00",
+  "status": "scored",
+  "released": true
+ }
+}
