@@ -480,6 +480,9 @@ def _resumable(experiment: str, source: str, chain_path, testset_path=None, ledg
         raise SystemExit(f"{experiment}: the checkpoint chain does not start from the sealed manifest")
     if any(r["body"].get("kind") == "released" for r in recs):
         raise SystemExit(f"{experiment}: output was already released; it cannot be resumed")
+    if any(r["body"].get("kind") == "corrupt" for r in recs):
+        raise SystemExit(f"{experiment}: a checkpointed stage's files changed after their durable checkpoint; "
+                         "the run cannot resume")
     ck = mine[0].get("chain") or {}
     n = int(ck.get("n", 0))
     if len(recs) < n or (n and recs[n - 1]["hash"] != ck.get("head")):
@@ -575,6 +578,10 @@ def finish_released(experiment: str, source: str, chain_path, result_path, tests
     rel = [r for r in recs if r["body"].get("kind") == "released"]
     if len(rel) != 1:
         raise SystemExit(f"{experiment}: the chain holds no single released record; resume_once is the door")
+    i = next(k for k, r in enumerate(recs) if r is rel[0])
+    head = (mine[0].get("chain") or {}).get("head")
+    if head not in {rel[0]["hash"], recs[i - 1]["hash"]}:
+        raise SystemExit(f"{experiment}: the ledger's chain head is neither the released record nor the one before it")
     b = Path(result_path).read_bytes()
     if hashlib.sha256(b).hexdigest() != rel[0]["body"].get("result_sha256"):
         raise SystemExit(f"{experiment}: the result file is not the released one")

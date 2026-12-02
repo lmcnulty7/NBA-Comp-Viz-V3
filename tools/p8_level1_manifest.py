@@ -283,7 +283,9 @@ def build(the_set: dict, sealed_root: Path | None = None, with_data: bool = Fals
            "code": code_section(), "models": models_section(), "constants": constants_section(),
            "libraries": libraries_section(), "machine": machine_section(),
            "data": data_section(the_set, sealed_root) if with_data else None,
-           **(contract_pins(the_set, sealed_root) if with_data else {})}
+           **(contract_pins(the_set, sealed_root) if with_data else {}),
+           "sealed_root_sha256": (hashlib.sha256(str(Path(sealed_root).resolve()).encode()).hexdigest()
+                                  if with_data else None)}
     return man
 
 

@@ -462,3 +462,34 @@ marked "the lead's decision".
 **Runbook for the run.** Automatic macOS, Homebrew and pip updates are off for the whole run. The run uses the frozen
 CV interpreter and its pinned libraries only, and the seal check compares the libraries at every start. Preflight
 warns when macOS automatic updates are on.
+
+**Third review of the build (2026-12-01).** Changes from the third review of 7fd08376. The lead decided the lines
+marked "the lead's decision".
+- 2026-12-01, the lead's decision, reversing the second review's redo line: there is no redo. Before a stage's
+  checkpoint hashes its files, each hashed file is made durable (F_FULLFSYNC on the file, then on its folder). That
+  covers the frozen artifacts: section time maps, the layout, split and mirror records, the label builds' clips,
+  sidecars, time maps and device records, the multipool seed runs and record, the truth and its labels, and the step
+  done markers; after the builds, the r23 builds, the check C record and the acceptance. A later mismatch can then
+  only be corruption or tampering. It writes a "corrupt" record, and every resume refuses that chain. **Disclosed: this
+  is a known way to lose the test.** Why: the redo let a changed outcome through under the old gate, carried the old
+  cap time, and its review would have meant reading stage T values before the release.
+- 2026-12-01, the lead's decision: OSError is split in two.
+  - ENOSPC, EIO, ENXIO, a missing executable and any path under the real DATA_ROOT are procedure stops (resume after a
+    fix).
+  - Every other OSError is recorded in the chain with its step, type, errno and message. When the same one recurs at
+    the same step, across resumes included, X1 (a) applies and the game reads "not measured: error". **Disclosed with
+    the result.**
+- A second fresh run is refused three ways:
+  - The committed run refuses while the sealed root's environment variable is set.
+  - Its started marker sits at one fixed machine-wide path (_p8-level1-started.json in the
+    nba-v3-worktrees folder, outside git), written right after the genesis record so a failed write is resumable. A fresh committed run
+    refuses while the marker exists.
+  - The seal check refuses a pinned file that is a link or resolves outside the sealed root. It also compares the
+    sha256 of the resolved sealed root path with the manifest's.
+- The reserved game is refused by the identity candidates and by rehearsal F (0).
+- The seal check requires identity candidates for every d85_selection game. For the committed run, it also requires
+  the committed F (0) and F (3) rehearsal records, each with passes true (F (3): the rehearsal run's own verdict,
+  written by `rehearsal-record`).
+- finish_released requires the ledger's chain head to be the released record or the record just before it.
+- A layout outside the 12 is a procedure stop (a guard marker), not an X1 error.
+- The identity rule's moment folder is synced after its rename.

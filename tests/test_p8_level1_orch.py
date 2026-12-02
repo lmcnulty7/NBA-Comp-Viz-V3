@@ -70,7 +70,9 @@ class FakePipe:
         if p.get("guard") == name:
             raise SystemExit("tools.p8_frozen: 1 broadcast CV test item(s) reached development code")
         if p.get("oserror") == name:
-            raise FileNotFoundError("a file the step needs is missing")
+            raise p.get("oserror_exc") or PermissionError(13, "Permission denied", "/sealed/work/x.json")
+        if p.get("layout_guard") == name:
+            raise SystemExit("tools.p8_level1_layouts: x is not one of the 12 frozen layouts")
         if p.get("stop") == name:
             raise O.StageStop(f"{name} stopped")
         if p.get("cap_in") == name:
@@ -84,12 +86,10 @@ class FakePipe:
         self.calls.append(("seal", None))
         return {"ok": self.seal_ok, "problems": [] if self.seal_ok else ["models.x"]}
 
-    def files(self, tag, stage):
+    def files(self, tag, stage, sync=False):
+        if sync:
+            self.calls.append(("durable", tag, stage))
         return dict(self.filemap.get((tag, stage), {}))
-
-    def quarantine(self, tag, stage, rels):
-        self.calls.append(("quarantine", tag))
-        return len(rels)
 
     def __getattr__(self, name):
         if name in O.STEPS_T + O.STEPS_B and name not in ("accept_ab", "check_c", "layout"):
@@ -790,37 +790,64 @@ def test_a_record_that_no_longer_matches_its_checkpoint_stops_the_decision(tmp_p
         run(tmp_path, pipe=pipe, key=key, resume=True)
 
 
-def test_changed_files_on_resume_get_one_recorded_redo_of_the_stage(tmp_path):
+def test_files_changed_after_a_durable_checkpoint_refuse_every_resume(tmp_path):
     key = make_key()
     t0 = key["tags"][sorted(FAKE_GAMES)[0]]
     pipe = FakePipe({t0: {"oom": "rebuild"}}, files={(t0, "T"): {"labels/x.json": "1"}})
     with pytest.raises(MemoryError):
         run(tmp_path, pipe=pipe, key=key)
+    assert ("durable", t0, "T") in pipe.calls                             # synced before the checkpoint hashed it
     pipe.filemap[(t0, "T")] = {"labels/x.json": "2"}
-    pipe.calls.clear()
-    summary, pipe, _ = run(tmp_path, pipe=pipe, key=key, resume=True)
-    assert summary["outcome"] == D.MET and ("quarantine", t0) in pipe.calls and ("identity", t0) in pipe.calls
+    with pytest.raises(O.ProcedureStop, match="cannot resume"):
+        run(tmp_path, pipe=pipe, key=key, resume=True)
     recs = R.read_chain(tmp_path / "level1" / "chain.jsonl")
-    redo = [r["body"] for r in recs if r["body"]["kind"] == "redo"]
-    assert len(redo) == 1 and redo[0]["stage"] == "T" and redo[0]["changed"] == 1
-    # a second change of the same stage, or a redo that reads another outcome, stops for review
-    pipe2 = FakePipe({t0: {"oom": "rebuild"}}, files={(t0, "T"): {"labels/x.json": "1"}})
-    with pytest.raises(MemoryError):
-        run(tmp_path / "b", pipe=pipe2, key=key)
-    pipe2.filemap[(t0, "T")] = {"labels/x.json": "2"}
-    pipe2.plan[t0] = {"B": False}
-    with pytest.raises(O.ProcedureStop, match="another outcome"):
-        run(tmp_path / "b", pipe=pipe2, key=key, resume=True)
+    assert recs[-1]["body"]["kind"] == "corrupt"
+    pipe.filemap[(t0, "T")] = {"labels/x.json": "1"}
+    with pytest.raises(O.ProcedureStop, match="cannot resume"):        # refused for good, files restored or not
+        run(tmp_path, pipe=pipe, key=key, resume=True)
+    for name in ("quarantine", "verify", "UPSTREAM"):
+        assert not hasattr(O.Run, name) and not hasattr(O.RealPipeline, name) and not hasattr(O, name)
 
 
-def test_guard_exits_and_environment_errors_are_procedure_stops_not_game_errors(tmp_path):
+def test_guard_and_layout_exits_and_environment_errors_are_procedure_stops(tmp_path):
+    import errno
     key = make_key()
     tag = key["tags"][sorted(FAKE_GAMES)[0]]
     with pytest.raises(O.ProcedureStop, match="guard"):
         run(tmp_path / "g", {tag: {"guard": "sync"}})
-    with pytest.raises(FileNotFoundError):
-        run(tmp_path / "o", {tag: {"oserror": "sync"}})
-    assert issubclass(FileNotFoundError, O.KEEP_RAISING) and OSError in O.KEEP_RAISING
+    with pytest.raises(O.ProcedureStop, match="guard"):
+        run(tmp_path / "l", {tag: {"layout_guard": "layout"}})
+    for i, exc in enumerate((OSError(errno.ENOSPC, "No space left on device", "/sealed/work/x"),
+                             OSError(errno.EIO, "Input/output error"), OSError(errno.ENXIO, "Device not configured"),
+                             FileNotFoundError(errno.ENOENT, "No such file or directory", "ffmpeg"))):
+        with pytest.raises(O.ProcedureStop, match="environment error"):
+            run(tmp_path / f"e{i}", {tag: {"oserror": "sync", "oserror_exc": exc}})
+
+
+def test_another_oserror_is_recorded_and_its_repeat_at_the_same_step_reads_x1_across_resumes(tmp_path):
+    key = make_key()
+    tag = key["tags"][sorted(FAKE_GAMES)[0]]
+    summary, pipe, _ = run(tmp_path / "one", {tag: {"oserror": "sync"}})
+    assert summary["games"][tag]["status"] == "not measured: error" and pipe.calls.count(("sync", tag)) == 2
+    kinds = [r["body"] for r in R.read_chain(tmp_path / "one" / "level1" / "chain.jsonl") if r["body"]["kind"] == "oserror"]
+    assert len(kinds) == 2 and kinds[0]["errno"] == 13 and kinds[0]["type"] == "PermissionError"
+
+    class Once(FakePipe):                     # the OSError, then a crash; the resume meets the OSError again
+        n = 0
+
+        def sync(self, tag_):
+            self.calls.append(("sync", tag_))
+            if tag_ == tag:
+                Once.n += 1
+                if Once.n == 2:
+                    raise MemoryError("a crash")
+                raise PermissionError(13, "Permission denied", "/sealed/work/x.json")
+            return {}
+    pipe = Once()
+    with pytest.raises(MemoryError):
+        run(tmp_path / "two", pipe=pipe, key=key)
+    summary, _, _ = run(tmp_path / "two", pipe=pipe, key=key, resume=True)
+    assert summary["games"][tag]["status"] == "not measured: error"
 
 
 def test_the_seal_check_runs_on_every_start_and_a_failure_is_never_checkpointed(tmp_path):
@@ -1079,7 +1106,12 @@ def test_the_seal_check_requires_the_ledger_name_the_rulings_and_the_development
     from tools import p8_level1_manifest as M
     monkeypatch.setattr(M, "current", lambda key, data_root=None: {})
     s = p.seal_check()
-    assert not s["ok"] and {"ledger_name", "commit", "rulings", "development_range"} <= set(s["problems"])
+    assert not s["ok"] and {"ledger_name", "commit", "rulings", "development_range", "sealed_root"} <= set(s["problems"])
+    p.committed = True
+    probs = p.seal_check()["problems"]
+    assert {"rehearsal record p8_level1_rehearsal_identity.json",
+            "rehearsal record p8_level1_rehearsal_run.json"} & set(probs) or all(
+        (REPO / rel).is_file() for rel in (O.REHEARSAL_F0_FILE, O.REHEARSAL_F3_FILE))
 
 
 def test_the_key_command_never_writes_the_committed_test_set(tmp_path):
@@ -1366,25 +1398,47 @@ def test_a_committed_run_uses_the_sealed_root_and_its_workspace_and_a_marker_blo
     monkeypatch.setattr(R, "TESTSET_FILE", ts)
     monkeypatch.setattr(R, "LEDGER_FILE", led)
     monkeypatch.setattr(R, "level1_root", lambda: root)
+    marker = tmp_path / "machine" / "_p8-level1-started.json"
+    monkeypatch.setattr(O, "STARTED_MARKER_PATH", marker)
     with pytest.raises(SystemExit, match="sealed root and its own workspace"):
         O.main(["run", "--work", str(tmp_path / "elsewhere")])
-    (root / O.STARTED_MARKER).write_text("{}")
+    monkeypatch.setenv(R.LEVEL1_ROOT_ENV, str(root))
+    with pytest.raises(SystemExit, match="unset its variable"):
+        O.main(["run"])
+    monkeypatch.delenv(R.LEVEL1_ROOT_ENV)
+    marker.parent.mkdir()
+    marker.write_text("{}")
     with pytest.raises(SystemExit, match="started marker"):
         O.main(["run"])
     assert not led.exists()
+    assert O.STARTED_MARKER_PATH.parent.name == "machine"
+    import importlib
+    assert importlib.reload(importlib.import_module("tools.p8_level1_orch")).STARTED_MARKER_PATH == \
+        Path.home() / "Developer" / "nba-v3-worktrees" / "_p8-level1-started.json"
 
 
-def test_the_scorer_writes_the_started_marker_before_anything_else(tmp_path, monkeypatch):
-    key = make_key()
+def test_the_committed_scorer_writes_the_marker_right_after_the_genesis_record(tmp_path, monkeypatch):
+    key = {**make_key(), "key_sha256": "k" * 64}
     monkeypatch.setattr(R, "sealed_active", lambda: key)
+    marker = tmp_path / "machine" / "_p8-level1-started.json"
+    monkeypatch.setattr(O, "STARTED_MARKER_PATH", marker)
+    monkeypatch.setattr(O, "ledger_hooks", lambda: None)
 
-    class Boom:
+    class Stop(FakePipe):
         def __init__(self, *a, **k):
-            raise ValueError("stop here")
-    monkeypatch.setattr(O, "RealPipeline", Boom)
+            super().__init__()
+
+        def dev_range(self):
+            raise ValueError("stop after the marker")
+    monkeypatch.setattr(O, "RealPipeline", Stop)
     with pytest.raises(SystemExit):
-        O.make_scorer(tmp_path / "root", tmp_path / "work", tmp_path / "m.json", resume=False)(key["games"])
-    assert json.loads((tmp_path / "root" / O.STARTED_MARKER).read_text())["experiment"] == O.EXPERIMENT
+        O.make_scorer(tmp_path / "root", tmp_path / "w1", tmp_path / "m.json", resume=False)(key["games"])
+    assert not marker.exists()                                         # a temporary key writes no marker
+    with pytest.raises(SystemExit):
+        O.make_scorer(tmp_path / "root", tmp_path / "w2", tmp_path / "m.json", resume=False,
+                      committed=True)(key["games"])
+    assert R.read_chain(tmp_path / "w2" / "level1" / "chain.jsonl")[0]["body"]["kind"] == "genesis"
+    assert json.loads(marker.read_text())["key_sha256"] == "k" * 64
 
 
 def test_the_ledgers_count_never_runs_ahead_of_the_durable_chain(tmp_path):
@@ -1459,3 +1513,104 @@ def test_the_rehearsal_run_refuses_until_f0_has_passed(tmp_path, monkeypatch):
     f0.parent.mkdir(parents=True)
     f0.write_text(json.dumps({"passes": True}))
     p.preflight()
+
+
+# ── third review fixes on 7fd08376 ──────────────────────────────────────────────────────────────────────────────────
+def test_pinned_files_must_be_regular_files_inside_the_sealed_root(tmp_path):
+    root = tmp_path / "sealed"
+    (root / "video").mkdir(parents=True)
+    (root / "video" / "a.mp4").write_bytes(b"a")
+    outside = tmp_path / "elsewhere.mp4"
+    outside.write_bytes(b"b")
+    assert O.pinned_paths_problems(root, {"video/a.mp4": "x"}) == []
+    (root / "video" / "b.mp4").symlink_to(outside)
+    assert O.pinned_paths_problems(root, {"video/a.mp4": "x", "video/b.mp4": "y"})
+    (root / "linked").symlink_to(tmp_path, target_is_directory=True)
+    assert O.pinned_paths_problems(root, {"linked/elsewhere.mp4": "z"})
+
+
+def test_the_seal_check_requires_identity_candidates_and_the_committed_rehearsal_records(tmp_path, monkeypatch):
+    from tools import p8_level1_manifest as M
+    key = make_key(games=FAKE_GAMES[:1], homes={"arena_x": ["QXA"]})
+    p = real_pipe(tmp_path, key)
+    man = {"ledger_name": O.EXPERIMENT, "rulings": O.RULINGS, "data": {FAKE_GAMES[0]: {}}}
+    b = json.dumps(man).encode()
+    (tmp_path / "manifest.json").write_bytes(b)
+    p.key = {**key, "manifest_sha256": hashlib.sha256(b).hexdigest()}
+    monkeypatch.setattr(M, "current", lambda key, data_root=None: {})
+    assert "identity candidates of game 1" in p.seal_check()["problems"]
+    monkeypatch.setattr(O, "REPO", tmp_path)
+    p.committed = True
+    probs = p.seal_check()["problems"]
+    assert "rehearsal record p8_level1_rehearsal_identity.json" in probs
+    assert "rehearsal record p8_level1_rehearsal_run.json" in probs
+    for rel in (O.REHEARSAL_F0_FILE, O.REHEARSAL_F3_FILE):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(json.dumps({"passes": True}))
+    assert not [x for x in p.seal_check()["problems"] if x.startswith("rehearsal record")]
+
+
+def test_the_f3_record_is_the_rehearsal_runs_own_verdict(tmp_path):
+    res = tmp_path / "result.json"
+    res.write_text(json.dumps({"summary": {"rehearsal": {"passes": True}}}))
+    rec = O.rehearsal_record(res)
+    assert rec["passes"] and rec["result_sha256"] == hashlib.sha256(res.read_bytes()).hexdigest()
+    res.write_text(json.dumps({"summary": {}}))
+    with pytest.raises(SystemExit):
+        O.rehearsal_record(res)
+
+
+def test_finish_released_requires_the_ledgers_head_at_or_just_before_the_release(tmp_path):
+    src, root, ts, led, work = door_setup(tmp_path)
+
+    def scorer(games):
+        hooks = O.ledger_hooks()
+
+        def release(rel):
+            raise MemoryError("power lost")
+        hooks.release = release
+        return O.Run(R.sealed_active(), FakePipe(), work / "level1", say=lambda s: None, hooks=hooks).go()
+    with pytest.raises(MemoryError):
+        R.score_once(O.EXPERIMENT, R.LEVEL1, scorer, ts, led, root)
+    chain, result = work / "level1" / "chain.jsonl", work / "level1" / "result.json"
+    entries = json.loads(led.read_text())
+    good = entries[0]["chain"]["head"]
+    entries[0]["chain"]["head"] = R.read_chain(chain)[-3]["hash"]       # two records behind the release
+    led.write_text(json.dumps(entries))
+    with pytest.raises(SystemExit, match="neither the released record"):
+        R.finish_released(O.EXPERIMENT, R.LEVEL1, chain, result, ts, led)
+    entries[0]["chain"]["head"] = R.read_chain(chain)[-2]["hash"]       # the record just before: allowed
+    led.write_text(json.dumps(entries))
+    assert R.finish_released(O.EXPERIMENT, R.LEVEL1, chain, result, ts, led)["outcome"] == D.MET
+    assert good == R.read_chain(chain)[-1]["hash"]
+
+
+def test_the_reserved_game_is_never_an_identity_game_candidate_or_rehearsal_video(monkeypatch):
+    from tools import p8_level1_identity as L1I
+    from tools import p8_search as SR
+    reserved_tag = L1I.HOU_IDS[2]
+    with pytest.raises(SystemExit, match="reserved"):
+        O.identity_rehearsal([("abc", "/x/abc.mp4", reserved_tag)])
+    with pytest.raises(SystemExit, match="reserved"):
+        O.identity_candidates(L1I.HOU_IDS[0])
+    monkeypatch.setattr(SR, "contract_games", lambda: {})
+    monkeypatch.setattr(L1I, "meetings", lambda teams, c: [L1I.HOU_IDS[0]])
+    with pytest.raises(SystemExit, match="reserved"):
+        O.identity_candidates("11.01.2015.QAA.at.QXA")
+
+
+def test_the_t_checkpoint_hashes_and_syncs_the_multistart_seed_runs_and_frozen_artifacts(tmp_path):
+    p = real_pipe(tmp_path)
+    tag = "lv1t0"
+    files = {"multistart/lv1t0/seed_00.json": "s", "multistart/lv1t0/multipool.json": "m",
+             "multistart/lv1t0/truth_done.json": "t", "label_build/lv1t0_s01_w02.mp4": "clip",
+             "label_build/lv1t0_s01_w02_frames.json": "f", "sync/lv1t0_s01_local_timemap.json": "tm",
+             "labels/lv1t0_result.json": "r", "reports/sportvu_direction_lv1t0.json": "d",
+             "meta/lv1t0_layout.json": "l", "meta/done/label__lv1t0__lv1t0_s01.json": "done",
+             "builds/r23/lv1t0_s01_w02_frames.json": "b"}
+    for rel, text in files.items():
+        (tmp_path / "work" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "work" / rel).write_text(text)
+    t = p.files(tag, "T", sync=True)
+    assert set(t) == set(files) - {"builds/r23/lv1t0_s01_w02_frames.json"}
+    assert set(p.files(tag, "builds")) == {"builds/r23/lv1t0_s01_w02_frames.json"}
