@@ -1,0 +1,344 @@
+{
+ "built_at_commit": "54f125f223c7bd5bde95a2ad9e12b869c8d80d4c",
+ "candidate_pbp_sha256": {
+  "12.03.2015.OKC.at.MIA": "b59c0459e65c081f6ca0c5eda6bb26995bea7aa3384ebb6238df2e02dd53797b",
+  "12.09.2015.SAS.at.TOR": "8c60cb68d832e30b3b1dbbea133749b2cea96a0010b948bac2a43da83041e023",
+  "12.25.2015.LAC.at.LAL": "c41d1331339876b1922d18675fdbf4e5004d8467eab2427a6abcd22d656c2a66",
+  "12.25.2015.NOP.at.MIA": "b9dc655b0ac41af3287e3b150d42b0ad341746e22717722528d9d4b7ad44b2be"
+ },
+ "code": {
+  "allowlist": [
+   "reports/research/testset.json",
+   "reports/research/scoring_ledger.json",
+   "reports/research/p8_level1_manifest.json",
+   "docs/",
+   "PLAN.md"
+  ],
+  "decision_blob": "9bc53a3ac59a381cbdf31a5a5e9bfb176f855045",
+  "files": 12755,
+  "layouts_blob": "dd068675615da1e82dfb882a3b6edd8bd214736b",
+  "orchestrator_blob": "ee124214cece3cb9ec2222760ed3dcf8621c0dc7",
+  "tracked_sha256": "6225722d287e194a1a16d85956af6400895b5c8c2062daf846ec154a78aacb3c"
+ },
+ "constants": {
+  "bars": {
+   "accepted_min": 1000,
+   "mapped_s_min": 1500.0,
+   "offset_median_s_max": 0.54,
+   "offset_n_share_min": 0.8,
+   "offset_share_max": 0.7945,
+   "reproj_px_max": 10.0
+  },
+  "decision": {
+   "POOL_BOOT_N": 2000,
+   "POOL_SEED": 0,
+   "PRINTED_L2": [
+    "missed",
+    "matched_share"
+   ],
+   "THRESHOLDS": {
+    "coverage": [
+     "min",
+     0.5
+    ],
+    "position_p50_ft": [
+     "max",
+     2.0
+    ],
+    "position_p90_ft": [
+     "max",
+     5.0
+    ]
+   }
+  },
+  "development_range": {
+   "games": [
+    "gsw_bkn_2015",
+    "gsw_cha_2016"
+   ],
+   "live_wide_share": [
+    0.8961053969721484,
+    0.9174556677302924
+   ],
+   "sources": {
+    "gsw_bkn_2015": "reports/research/p8_level1_rehearsal_replay_gsw_bkn_2015.json",
+    "gsw_cha_2016": "reports/research/p8_level1_rehearsal_replay_gsw_cha_2016.json"
+   },
+   "truth_share": [
+    0.17009868233415093,
+    0.1878185689399316
+   ]
+  },
+  "device": {
+   "set": {
+    "P8_DEVICE_DETECTOR": "cpu",
+    "P8_TRACKER_RESET_FIX": "1"
+   },
+   "unset": [
+    "P8_DEVICE",
+    "P8_DEVICE_COURT",
+    "P8_DEVICE_GATE",
+    "P8_MPS_CLIP_FIX",
+    "TRACKER_REID",
+    "COURT_GRID_WEIGHTS"
+   ]
+  },
+  "layout_constants": {
+   "CONSISTENCY_TOP": 3,
+   "MIN_LAYOUT_SHARE": 0.25
+  },
+  "layout_rule": "sportvu.prepare.do_layout scoring as tools.p8_frozen.step_layout runs it, over LAYOUTS12 only",
+  "layouts": [
+   "espn_saturday_480",
+   "espn_ecf_720",
+   "abc_finals16_720",
+   "tnt_playoffs16_720",
+   "espn_strip16_720",
+   "csn_ba16_720",
+   "espn17_720",
+   "csn_ba15_720",
+   "espn13_720",
+   "espn_wed15_720",
+   "fso15_720",
+   "fsse_csn15_720"
+  ],
+  "multipool_v1": {
+   "CHUNK": 200,
+   "CHUNKS": 20,
+   "CONV": [
+    0.05,
+    0.001
+   ],
+   "REPRO_FT": 0.01,
+   "SEED_SETS": {
+    "stab_a": [
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "stab_b": [
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ],
+    "truth": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "STAB_FT": 0.25,
+   "TIE_REL": 1e-09
+  },
+  "rehearsal": {
+   "coverage_min": 0.95,
+   "tolerances": {
+    "position_p50_ft": [
+     1.593,
+     0.1
+    ],
+    "position_p90_ft": [
+     3.43,
+     0.25
+    ]
+   }
+  },
+  "rss_stop_mb": 12288,
+  "scorer_pin_sha256": "ab9db5696d4b564e8c751601e2553ecaee769f2bff7f2cf2121bfd3303a7eb7a",
+  "stages": {
+   "BUILD_CAP_S": 17819.999999999996,
+   "LABEL_FAIL_MAX": 0.1,
+   "RETRIES": 2,
+   "STEPS_B": [
+    "rebuild",
+    "check_c"
+   ],
+   "STEPS_T": [
+    "identity",
+    "prepare",
+    "layout",
+    "sync",
+    "direction",
+    "mirror",
+    "label",
+    "fit",
+    "accept_ab"
+   ],
+   "T_CAP_S": 28080.000000000004
+  }
+ },
+ "contract_manifest_sha256": "92648230764bd0aa72b670c5eae6303c0cd31572c887ec41ec0d1294b935b5fa",
+ "data": {
+  "11.22.2015.TOR.at.LAC": {
+   "format": [
+    {
+     "avg_frame_rate": "60000/1001",
+     "codec_name": "h264",
+     "height": 720,
+     "width": 1280
+    }
+   ],
+   "moments": "sportvu/11.22.2015.TOR.at.LAC_moments.json",
+   "moments_sha256": "3946babb50b969a503760d98b625eb6e2adb8f7923a7d09874853a0f693fc60e",
+   "pbp_sha256": "e5aeca39f2ea93e3bdac3aa6a5ff28be7a33d2bad43514d2656c32327b2991c9",
+   "video": "video/11.22.2015.TOR.at.LAC.mp4",
+   "video_sha256": "774050b5d7f4d93f853bb18f95094542600cf27a8ecc59a3e1a047663bf84afe"
+  },
+  "12.03.2015.OKC.at.MIA": {
+   "format": [
+    {
+     "avg_frame_rate": "30000/1001",
+     "codec_name": "h264",
+     "height": 720,
+     "width": 1280
+    }
+   ],
+   "identity_candidates": [
+    "12.03.2015.OKC.at.MIA"
+   ],
+   "moments": "sportvu/12.03.2015.OKC.at.MIA_moments.json",
+   "moments_sha256": "eac3a210bfff0aeceab668eb28b769c2e7fdea1c1e37739b0d26cd26c3e75708",
+   "pbp_sha256": "b59c0459e65c081f6ca0c5eda6bb26995bea7aa3384ebb6238df2e02dd53797b",
+   "video": "video/12.03.2015.OKC.at.MIA.mp4",
+   "video_sha256": "e980f488cc0a2a1c29da58dff45517144519ba553219e35cab8fc067dc82c8e7"
+  },
+  "12.09.2015.SAS.at.TOR": {
+   "format": [
+    {
+     "avg_frame_rate": "30000/1001",
+     "codec_name": "h264",
+     "height": 720,
+     "width": 1280
+    }
+   ],
+   "identity_candidates": [
+    "12.09.2015.SAS.at.TOR"
+   ],
+   "moments": "sportvu/12.09.2015.SAS.at.TOR_moments.json",
+   "moments_sha256": "839c3c6b4dbb5ef2ea37f5fa152953bfd838b069e0c7906e69f6b91fc426055d",
+   "pbp_sha256": "8c60cb68d832e30b3b1dbbea133749b2cea96a0010b948bac2a43da83041e023",
+   "video": "video/12.09.2015.SAS.at.TOR.mp4",
+   "video_sha256": "cc89622033a195d5c9bf84b782c705390420c7c419d5d61a3d4bd64aec3e5a63"
+  },
+  "12.25.2015.LAC.at.LAL": {
+   "format": [
+    {
+     "avg_frame_rate": "30000/1001",
+     "codec_name": "h264",
+     "height": 720,
+     "width": 1280
+    }
+   ],
+   "identity_candidates": [
+    "12.25.2015.LAC.at.LAL"
+   ],
+   "moments": "sportvu/12.25.2015.LAC.at.LAL_moments.json",
+   "moments_sha256": "5446bee5153ecaaf75e1d5e9f633f01d743a57b2cac1cc7151d333529a82f5d6",
+   "pbp_sha256": "c41d1331339876b1922d18675fdbf4e5004d8467eab2427a6abcd22d656c2a66",
+   "video": "video/12.25.2015.LAC.at.LAL.mp4",
+   "video_sha256": "94c0c25bca1bf51cd776d16ae49ab21da380537064069e4a786d729418afe0a6"
+  },
+  "12.25.2015.NOP.at.MIA": {
+   "format": [
+    {
+     "avg_frame_rate": "30000/1001",
+     "codec_name": "h264",
+     "height": 720,
+     "width": 1280
+    }
+   ],
+   "identity_candidates": [
+    "12.25.2015.NOP.at.MIA"
+   ],
+   "moments": "sportvu/12.25.2015.NOP.at.MIA_moments.json",
+   "moments_sha256": "7bbf55152a03a1a92815e6d38be4a3f5cd98679ba5af21746544da32a716e521",
+   "pbp_sha256": "b9dc655b0ac41af3287e3b150d42b0ad341746e22717722528d9d4b7ad44b2be",
+   "video": "video/12.25.2015.NOP.at.MIA.mp4",
+   "video_sha256": "1d9e1663ada02e8a2c9df8504268bb94d8498843b0fc36ce32ed3cda0d859336"
+  }
+ },
+ "design": "docs/research/P8_level1_seal.md v4 section 7; PLAN.md D229",
+ "ledger_name": "level1_s1",
+ "level2": "G (i): the missed rate and matched share printed beside each arena, every other Level 2 row held back in a file whose sha256 is in the ledger entry (D229)",
+ "libraries": {
+  "easyocr": "1.7.2",
+  "easyocr_weights": {
+   "craft_mlt_25k.pth": "4a5efbfb48b4081100544e75e1e2b57f8de3d84f213004b14b85fd4b3748db17",
+   "english_g2.pth": "e2272681d9d67a04e2dff396b6e95077bc19001f8f6d3593c307b9852e1c29e8"
+  },
+  "ffmpeg": "ffmpeg version 8.1.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "numpy": "1.26.4",
+  "opencv-python": "4.11.0.86",
+  "python": "3.12.2",
+  "scipy": "1.13.1",
+  "torch": "2.2.2",
+  "ultralytics": "8.4.48"
+ },
+ "machine": {
+  "machine": "x86_64",
+  "macos": "26.6.2",
+  "system": "Darwin"
+ },
+ "models": {
+  "main checkout models/court_grid_r23.pt": "1e7e6c003947cb68d09463f0659160948ad68684b44266bd6b2d2c7c86e0262c",
+  "main checkout models/trained_head_v2.joblib": "8be9bb8414fbd171efd9123fb7fdf23b2a03746096d087da2732e543119042c6",
+  "models/court_grid_snapped.pt": "fac8c74a05059c03b412e168b058a5a86069a4fad33f3a18d0feab339d475ceb",
+  "models/player_detector.pt": "4c886d5f1e603f9f0aa9748f5b4ed0b4dcc406053935ab5ca397c53c8151795d",
+  "models/thresholds.json": "6452ec7a11d64f6623de22f7ed672e88a11aefb7846a32b782bf8a7724bb85cd"
+ },
+ "one_time_rule": "seal v4 section 6 with E (i), resume_once (D229)",
+ "rulings": {
+  "X1": "a",
+  "X2": "a"
+ },
+ "sealed_root_sha256": "06a63cc36192b60d23a74fecc34fce3e5a81893b8ee3c19ace6f85527614396d",
+ "set": {
+  "archive_git_blob_sha1": {
+   "11.22.2015.TOR.at.LAC": "97395da1b014a4bb6379b378109b639a811c2e39",
+   "12.03.2015.OKC.at.MIA": "06b6685883d1454bba4e82221160ff51003bc795",
+   "12.09.2015.SAS.at.TOR": "493f4493ce48a936f72d0820ef5c4162030177e2",
+   "12.25.2015.LAC.at.LAL": "afce66456b28777018076643e3acf021d347b323",
+   "12.25.2015.NOP.at.MIA": "42a66cf6900282c60af51be65c20136c3bf14b6c"
+  },
+  "arena_homes": {
+   "Miami": [
+    "MIA"
+   ],
+   "Staples Center": [
+    "LAC",
+    "LAL"
+   ],
+   "Toronto": [
+    "TOR"
+   ]
+  },
+  "games": [
+   "11.22.2015.TOR.at.LAC",
+   "12.03.2015.OKC.at.MIA",
+   "12.09.2015.SAS.at.TOR",
+   "12.25.2015.LAC.at.LAL",
+   "12.25.2015.NOP.at.MIA"
+  ],
+  "identity_records_sha256": {
+   "reports/research/p8_level1_identity.json": "587ad779ff3ee03892eccd761339a2fb599326c2850805fb9454e1458f347d59",
+   "reports/research/p8_level1_identity_candidates.json": "7e76c30919c31bafaac9fa6bda9cfb7a978ca1bf42a80c0b7cdccd7d0428c50e"
+  }
+ },
+ "test": "seal v4 section 4 (outcome cells and the futility gate) and section 5's power statement",
+ "version": 1
+}

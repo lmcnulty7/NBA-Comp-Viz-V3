@@ -540,3 +540,51 @@ marked "the lead's decision".
 - 2026-12-02, sealing runbook: each sealed game's moments are parsed from its archive at sealing, as
   tools.p8_frozen.step_moments does (sportvu.fetch.parse), never copied from another workspace. (The rehearsal copied
   bkn's moments from the reference workspace; they equal a fresh parse of its archive.)
+
+## 12. Sealing record (2026-12-02, PLAN.md D232)
+
+Sealed on branch r-p8-l1sealed at v4-research 54f125f2. Every heavy step ran under the lock with neutral job names
+("p8 l1 seal fetch", "p8 l1 seal identity tie", "p8 l1 seal build"). No S1 video, play-by-play or SportVU content was
+viewed or printed; hashing, copying and parsing were the only touches.
+
+**The sealed root.**
+- Videos: S1's four (downloaded earlier by tools/p8_fetch.py), all h264 1280x720 at 30000/1001, plus the admitted
+  game's whole video (5m_ztq_lhHI), downloaded once with the frozen yt-dlp and the avc1 format, through a .part file
+  and a rename. The admitted video is a regular file: sha256 774050b5d7f4d93f853bb18f95094542600cf27a8ecc59a3e1a047663bf84afe,
+  h264 1280x720 at 60000/1001, 493,146 frames, 8,227.354 s. The frozen builds keep 10 Hz at any frame rate
+  (harvest_driver.build_stride); the rehearsal's video was 60000/1001 too.
+- Archives: the five games' SportVU archives, downloaded from the public archive (sportvu.fetch.RAW_BASE). The four S1
+  archives equal their committed archive_git_blob_sha1 pins. The admitted game's archive is pinned as downloaded
+  (git blob 97395da1b014a4bb6379b378109b639a811c2e39); its name is 11.22.2015.TOR.at.LAC.7z and its gameid field
+  0021500196.
+- Moments: parsed from each game's archive with sportvu.fetch.parse and written as json.dumps(parsed), as
+  step_moments does; none copied.
+- Contract copies (stage-contract): the contract manifest and the play-by-play of the five games. The identity
+  candidates of S1's four games are the games themselves (no other meeting of their teams passes the meetings rule).
+- No game is in sportvu/splits.json's held-out lists. No pinned file is a link or lies outside the root.
+
+**Identity tie (the lead's decision: accepted).** The identity pass's three stored 8-second sections of 5m_ztq_lhHI
+against the full download, at the same moments. For section frames 0, 120, 240, 360 and 479: the best grayscale match
+within 2 s of the expected time, then the full-resolution comparison. No hash is equal, because the sections were
+re-encoded at the cut (--force-keyframes-at-cuts).
+
+| Section (start s) | Frame 0 | Frame 120 | Frame 240 | Frame 360 | Frame 479 |
+|---|---|---|---|---|---|
+| s002056 (2056) | offset 0, MAD 2.64 | 0, 2.51 | 0, 2.66 | 0, 2.52 | 0, 3.25 |
+| s004113 (4113) | offset -47, MAD 105.76 | 0, 2.51 | 0, 2.47 | 0, 2.60 | 0, 2.61 |
+| s006170 (6170) | offset +107, MAD 38.76 | 0, 1.86 | 0, 2.19 | 0, 1.75 | 0, 0.66 |
+
+(MAD: mean absolute pixel difference; offsets in frames from the expected position.) 13 of 15 frames match at offset
+0 with MAD 0.66 to 3.25, re-encode noise. The two misses are the forced-keyframe first frames of two sections. The
+reading that this is a cut-edge effect is **not proven**. Frames 120 to 479 match in all three sections, so the full
+file is the video the identity pass read.
+
+**The key and the manifest.**
+- The committed key broadcast_cv_2015_16_level1: tags lv1t1 to lv1t5 in sorted game-id order; video ids from the
+  broadcast key and 5m_ztq_lhHI; identity d85_selection for S1's four and record (with the identity record's sha256)
+  for the admitted game; home from each game id (MIA, MIA, TOR, LAL, LAC; home touches only step_fit's paint check,
+  off for these homes, and one informational field); arena_homes the broadcast key's; min_arenas 2.
+  key_sha256 9d62cc478aa87e639f527b5adf9aa74be577eda1907b728d5a8f394f692f575c, pins_sha256
+  0c8982883f06590fdaa42414fcf12bab3b1fefd6385ce552098dd21292a9c645, 21 pinned files.
+- The manifest reports/research/p8_level1_manifest.json, built with data by the frozen CV python at 54f125f2
+  (built_at_commit): sha256 a1caf30972849b86860dd27e030f9d4fc00f296ecd7c3acb4a738044e4da4ff5.

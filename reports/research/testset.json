@@ -1438,6 +1438,109 @@
       },
       "sha256": "df274e4b5f54b2db1afe5f0a1a940107f3567b2bd0f2ff8277e6f9f91d688fa4",
       "pins_sha256": "9746c120dd1008acbfa37447ce9ebb7efcb882efbbe446a1f32eb6c40b8d25d7"
+    },
+    "broadcast_cv_2015_16_level1": {
+      "games": [
+        "11.22.2015.TOR.at.LAC",
+        "12.03.2015.OKC.at.MIA",
+        "12.09.2015.SAS.at.TOR",
+        "12.25.2015.LAC.at.LAL",
+        "12.25.2015.NOP.at.MIA"
+      ],
+      "sha256": "36c7b66247d461e05c6c74b6b9fe3b3ea9a7e828d6f477cc5d991829b297cf45",
+      "video_ids": {
+        "11.22.2015.TOR.at.LAC": "5m_ztq_lhHI",
+        "12.03.2015.OKC.at.MIA": "MVSEj_jQxJk",
+        "12.09.2015.SAS.at.TOR": "olDo7SEOwj0",
+        "12.25.2015.LAC.at.LAL": "GqVLOlBOj0E",
+        "12.25.2015.NOP.at.MIA": "ut-EcJRm_XA"
+      },
+      "video_pins_sha256": "cf6b4d00406faf4a4a00ec820c1b2f4af8277b24464076ca8d05a426243b7465",
+      "arena_homes": {
+        "Miami": [
+          "MIA"
+        ],
+        "Staples Center": [
+          "LAC",
+          "LAL"
+        ],
+        "Toronto": [
+          "TOR"
+        ]
+      },
+      "arena_homes_sha256": "98b2e0521b879836669df8a09aaf4bbf312094c4c188be988296f8574448c170",
+      "tags": {
+        "11.22.2015.TOR.at.LAC": "lv1t1",
+        "12.03.2015.OKC.at.MIA": "lv1t2",
+        "12.09.2015.SAS.at.TOR": "lv1t3",
+        "12.25.2015.LAC.at.LAL": "lv1t4",
+        "12.25.2015.NOP.at.MIA": "lv1t5"
+      },
+      "games_meta": {
+        "lv1t1": {
+          "sportvu": "11.22.2015.TOR.at.LAC",
+          "tag": "lv1t1",
+          "video_id": "5m_ztq_lhHI",
+          "home": "LAC",
+          "identity": "record",
+          "identity_record_sha256": "587ad779ff3ee03892eccd761339a2fb599326c2850805fb9454e1458f347d59"
+        },
+        "lv1t2": {
+          "sportvu": "12.03.2015.OKC.at.MIA",
+          "tag": "lv1t2",
+          "video_id": "MVSEj_jQxJk",
+          "home": "MIA",
+          "identity": "d85_selection"
+        },
+        "lv1t3": {
+          "sportvu": "12.09.2015.SAS.at.TOR",
+          "tag": "lv1t3",
+          "video_id": "olDo7SEOwj0",
+          "home": "TOR",
+          "identity": "d85_selection"
+        },
+        "lv1t4": {
+          "sportvu": "12.25.2015.LAC.at.LAL",
+          "tag": "lv1t4",
+          "video_id": "GqVLOlBOj0E",
+          "home": "LAL",
+          "identity": "d85_selection"
+        },
+        "lv1t5": {
+          "sportvu": "12.25.2015.NOP.at.MIA",
+          "tag": "lv1t5",
+          "video_id": "ut-EcJRm_XA",
+          "home": "MIA",
+          "identity": "d85_selection"
+        }
+      },
+      "files_sha256": {
+        "contract/sportvu_contract/11.22.2015.TOR.at.LAC_pbp.parquet": "e5aeca39f2ea93e3bdac3aa6a5ff28be7a33d2bad43514d2656c32327b2991c9",
+        "contract/sportvu_contract/12.03.2015.OKC.at.MIA_pbp.parquet": "b59c0459e65c081f6ca0c5eda6bb26995bea7aa3384ebb6238df2e02dd53797b",
+        "contract/sportvu_contract/12.09.2015.SAS.at.TOR_pbp.parquet": "8c60cb68d832e30b3b1dbbea133749b2cea96a0010b948bac2a43da83041e023",
+        "contract/sportvu_contract/12.25.2015.LAC.at.LAL_pbp.parquet": "c41d1331339876b1922d18675fdbf4e5004d8467eab2427a6abcd22d656c2a66",
+        "contract/sportvu_contract/12.25.2015.NOP.at.MIA_pbp.parquet": "b9dc655b0ac41af3287e3b150d42b0ad341746e22717722528d9d4b7ad44b2be",
+        "contract/sportvu_contract/manifest.json": "92648230764bd0aa72b670c5eae6303c0cd31572c887ec41ec0d1294b935b5fa",
+        "sportvu/11.22.2015.TOR.at.LAC.7z": "294f4a834b8075138eb4670a5b0e22919e8afb3bfe6ca0ffbde1b8d1306bbb56",
+        "sportvu/11.22.2015.TOR.at.LAC_moments.json": "3946babb50b969a503760d98b625eb6e2adb8f7923a7d09874853a0f693fc60e",
+        "sportvu/12.03.2015.OKC.at.MIA.7z": "1c3d59d9faac2826021a5f71be03d3984269134b5b98ca873448cf133d224f4c",
+        "sportvu/12.03.2015.OKC.at.MIA_moments.json": "eac3a210bfff0aeceab668eb28b769c2e7fdea1c1e37739b0d26cd26c3e75708",
+        "sportvu/12.09.2015.SAS.at.TOR.7z": "65d1c8589e4e8d0e24516a2d291f0b61fbe1f61df357e6157b667eb978ccec13",
+        "sportvu/12.09.2015.SAS.at.TOR_moments.json": "839c3c6b4dbb5ef2ea37f5fa152953bfd838b069e0c7906e69f6b91fc426055d",
+        "sportvu/12.25.2015.LAC.at.LAL.7z": "07594da9e6addb9bdc10845089d81ca67d607ec5023e451c5cedd444be3146e4",
+        "sportvu/12.25.2015.LAC.at.LAL_moments.json": "5446bee5153ecaaf75e1d5e9f633f01d743a57b2cac1cc7151d333529a82f5d6",
+        "sportvu/12.25.2015.NOP.at.MIA.7z": "f2966314feb837e826d597f6c63c4c3862d236a784e1cf16c093d91bff6096fe",
+        "sportvu/12.25.2015.NOP.at.MIA_moments.json": "7bbf55152a03a1a92815e6d38be4a3f5cd98679ba5af21746544da32a716e521",
+        "video/11.22.2015.TOR.at.LAC.mp4": "774050b5d7f4d93f853bb18f95094542600cf27a8ecc59a3e1a047663bf84afe",
+        "video/12.03.2015.OKC.at.MIA.mp4": "e980f488cc0a2a1c29da58dff45517144519ba553219e35cab8fc067dc82c8e7",
+        "video/12.09.2015.SAS.at.TOR.mp4": "cc89622033a195d5c9bf84b782c705390420c7c419d5d61a3d4bd64aec3e5a63",
+        "video/12.25.2015.LAC.at.LAL.mp4": "94c0c25bca1bf51cd776d16ae49ab21da380537064069e4a786d729418afe0a6",
+        "video/12.25.2015.NOP.at.MIA.mp4": "1d9e1663ada02e8a2c9df8504268bb94d8498843b0fc36ce32ed3cda0d859336"
+      },
+      "pins_sha256": "0c8982883f06590fdaa42414fcf12bab3b1fefd6385ce552098dd21292a9c645",
+      "manifest_sha256": "a1caf30972849b86860dd27e030f9d4fc00f296ecd7c3acb4a738044e4da4ff5",
+      "min_arenas": 2,
+      "key_sha256": "9d62cc478aa87e639f527b5adf9aa74be577eda1907b728d5a8f394f692f575c"
     }
   },
   "fixed_later": {
