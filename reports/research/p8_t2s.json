@@ -1,0 +1,91 @@
+{
+ "what": "P8 T2-S: stage 0 of T2, the stored-record ceiling (docs/research/P8_t2.md section 10); report only",
+ "games": {
+  "gsw_cha_2016": {
+   "rows_all": 25531,
+   "rows_labelled": 24708,
+   "T_all_current": 0.7840272609768517,
+   "ceiling_K3": 0.8072930946692256,
+   "gain_K3": 0.023265833692373894,
+   "ceiling_K7": 0.8312247855548157,
+   "gain_K7": 0.047197524577964,
+   "ceiling_every_track": 0.9052524382123692,
+   "strata": {
+    "0-1": {
+     "tracks": 403,
+     "colour_wrong_tracks": 78,
+     "colour_wrong_rows": 197,
+     "abstained_tracks": 47,
+     "abstained_rows": 83
+    },
+    "2-3": {
+     "tracks": 199,
+     "colour_wrong_tracks": 40,
+     "colour_wrong_rows": 280,
+     "abstained_tracks": 13,
+     "abstained_rows": 138
+    },
+    "4-7": {
+     "tracks": 211,
+     "colour_wrong_tracks": 42,
+     "colour_wrong_rows": 673,
+     "abstained_tracks": 6,
+     "abstained_rows": 89
+    },
+    "8+": {
+     "tracks": 408,
+     "colour_wrong_tracks": 50,
+     "colour_wrong_rows": 1842,
+     "abstained_tracks": 13,
+     "abstained_rows": 513
+    }
+   }
+  },
+  "gsw_bkn_2015": {
+   "rows_all": 25713,
+   "rows_labelled": 24966,
+   "T_all_current": 0.8323416170808541,
+   "ceiling_K3": 0.8491035662894256,
+   "gain_K3": 0.016761949208571547,
+   "ceiling_K7": 0.8593707463150936,
+   "gain_K7": 0.027029129234239502,
+   "ceiling_every_track": 0.8965503830747092,
+   "strata": {
+    "0-1": {
+     "tracks": 324,
+     "colour_wrong_tracks": 51,
+     "colour_wrong_rows": 102,
+     "abstained_tracks": 43,
+     "abstained_rows": 132
+    },
+    "2-3": {
+     "tracks": 234,
+     "colour_wrong_tracks": 32,
+     "colour_wrong_rows": 235,
+     "abstained_tracks": 10,
+     "abstained_rows": 76
+    },
+    "4-7": {
+     "tracks": 229,
+     "colour_wrong_tracks": 24,
+     "colour_wrong_rows": 297,
+     "abstained_tracks": 5,
+     "abstained_rows": 78
+    },
+    "8+": {
+     "tracks": 404,
+     "colour_wrong_tracks": 38,
+     "colour_wrong_rows": 1076,
+     "abstained_tracks": 12,
+     "abstained_rows": 461
+    }
+   }
+  }
+ },
+ "rule": {
+  "gain_K3_cha": 0.023265833692373894,
+  "kill": 0.025,
+  "runs_T2": false,
+  "reading": "T2 does not run: T1's crop-limited reading is not actionable; even a perfect relabel of every track with 3 or fewer crop rows stays under the kill line, so the colour line on cha has no training-free crop lever (the crop-density mechanism cannot reach the bar)"
+ }
+}
