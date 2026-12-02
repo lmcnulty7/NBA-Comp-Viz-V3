@@ -172,14 +172,19 @@ def candidates(parts: list) -> dict:
 
 def meetings(teams: list, contract: dict) -> list:
     """D138's uniqueness: every meeting of the two teams in the window, in either order (training and non-S1 D85
-    games), with spent games, broken archives and S1's games left out, so the pass reads no test-game data before
-    sealing (the lead, 2026-12-01). A video must name exactly two teams."""
+    games), with spent games, broken archives, S1's games and the reserved game left out, so the pass reads no test or
+    reserved game's data before sealing (the lead, 2026-12-01). A video must name exactly two teams."""
     from analytics.eval import is_heldout_game
     if len(teams) != 2:
         raise SystemExit(f"{WHO}: a video must name exactly two teams, not {teams}")
     a, b = teams
     return sorted(n for n, g in contract.items() if g.get("status") == "ok" and {g.get("away"), g.get("home")} == {a, b}
-                  and not is_heldout_game(n) and not is_s1_game(n))
+                  and not is_heldout_game(n) and not is_s1_game(n) and not is_reserved(n))
+
+
+def is_reserved(name: str) -> bool:
+    """The reserved game (hou_cle_2016, D203), by the guard's own HOU_IDS; none of its files is read."""
+    return any(h.lower() in str(name).lower() for h in HOU_IDS)
 
 
 def format_verdict(meta: dict) -> str:

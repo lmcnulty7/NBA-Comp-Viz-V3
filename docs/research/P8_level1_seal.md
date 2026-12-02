@@ -57,7 +57,7 @@ followed the second review; v2 is 164d778e and v1 is 4934a890.
   - One of the 24 is a development re-upload that slipped the guard and was checked in run 2. It was rejected and could
     not be admitted, and the guard now refuses it.
   - The enlarged set is 5 games in 3 arenas: MIA 2, TOR 1, Staples 2. Toronto gains nothing.
-  - **Why 1 of 25:** every video was read, and 19 of the 24 rejected read frames that matched no meeting of the listed
+  - **Why 1 of 25:** every video was read at 1 or more moments; 1 (BV1NMss6GEVy) at only 1 moment, so it could not have confirmed. 19 of the 24 rejected read frames that matched no meeting of the listed
     teams at any moment. That is Track A's pattern, where 51 of 57 rejections matched nothing. 3 matched one meeting at
     only 1 or 2 moments, and 2 matched different meetings at different moments (identity design, section 7). Whether
     these are other seasons, other games, S1 uploads or unreadable scorebugs is not separated.

@@ -1,9 +1,9 @@
-# P8 Level 1: the identity-only pass on D85-class candidates (design v2, 2026-12-01; nothing has run)
+# P8 Level 1: the identity-only pass on D85-class candidates (design v2, 2026-12-01; ran 2026-12-01, see sections 5 to 7)
 
 Under D227 (3): before sealing, an identity-only check may run on the other D85-class candidate videos in the test
 arenas, to enlarge S1 by a rule written before any check. Version 2 follows the follow-up review. The code is
-tools/p8_level1_identity.py (a72331a6), with tests in tests/test_p8_level1_identity.py. Nothing runs until the lead
-gives the GO.
+tools/p8_level1_identity.py (a72331a6), with tests in tests/test_p8_level1_identity.py. It ran 2026-12-01, see
+sections 5 to 7.
 
 ## 1. Candidates and the committed list
 
@@ -128,6 +128,8 @@ A game admitted here but failing stage T later is "not measured" under the seal'
 
 ## 6. Dated note: the guard gap, the compiled record and the yield (2026-12-01, the lead's decision)
 
+**Superseded in part:** this section's record and counts are superseded by section 7 (the run-2 record stands).
+
 - **The cap stop:** run 1 stopped at its 150-minute cap after 24 of the 25 "ok" videos (section 5).
 - **Run 2:** it had already run when this decision arrived (392 lock s). It checked the one remaining video,
   5ehjglPdY2g, and rejected it.
@@ -155,7 +157,7 @@ A game admitted here but failing stage T later is "not measured" under the seal'
   | different meetings matched at different moments | 2 |
   | no frames read | 0 |
 
-  - Every rejected video was downloaded and read, so this is not a download failure.
+  - Every video was read at 1 or more moments; 1 (BV1NMss6GEVy) at only 1 moment, so it could not have confirmed.
   - Most read frames that matched no meeting of the listed teams. That is the pattern Track A found: 51 of its 57
     rejected videos matched no candidate at any moment, and one spot check found another season (P8_step0.md).
   - S1's games are not among the meetings (section 3), so an upload of an S1 game would also land in that row.
@@ -185,6 +187,6 @@ A game admitted here but failing stage T later is "not measured" under the seal'
   | different meetings matched at different moments | 2 |
   | no frames read | 0 |
 
-  Why 1 of 25 is low: every video was downloaded and read, and 19 read frames that matched no meeting of the listed
+  Why 1 of 25 is low: every video was read at 1 or more moments; 1 (BV1NMss6GEVy) at only 1 moment, so it could not have confirmed. 19 read frames that matched no meeting of the listed
   teams at any moment. That is the pattern of Track A's rejections (51 of 57 matched no candidate). The causes (another
   season, another game, an S1 upload, or an unreadable scorebug) are not separated without reading more.

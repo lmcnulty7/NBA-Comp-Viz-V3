@@ -225,3 +225,16 @@ def test_compile_as_run_keeps_the_checked_reupload():
         assert out["per_video"] == {"5ehjglPdY2g": "rejected"}
         assert out["rejection_reasons_read_only"] == {"frames_but_no_meeting_hit": 1}
         assert L.compile_record([row], folder)["per_video"] == {"5ehjglPdY2g": L.GUARD_FIX_NOTE}
+
+
+def test_meetings_leave_out_the_reserved_game():
+    contract = {HOU: {"status": "ok", "away": "CLE", "home": "HOU"},
+                "02.01.2016.HOU.at.CLE": {"status": "ok", "away": "HOU", "home": "CLE"}}
+    assert L.is_reserved(HOU) and not L.is_reserved("02.01.2016.HOU.at.CLE")
+    assert L.meetings(["CLE", "HOU"], contract) == ["02.01.2016.HOU.at.CLE"]
+
+
+def test_the_committed_lists_meetings_hold_no_reserved_game():
+    from pathlib import Path
+    lst = json.loads((Path(__file__).resolve().parents[1] / "reports" / "research" / L.LIST_FILE).read_text())
+    assert lst["rows"] and not any(L.is_reserved(g) for r in lst["rows"] for g in r["meetings"])
