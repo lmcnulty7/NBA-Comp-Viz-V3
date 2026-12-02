@@ -118,8 +118,9 @@ def bound(scaled_w: dict, n_in_w: dict, games: tuple = GAMES) -> dict:
 def rule(b: dict) -> dict:
     """8.4, on the masked union's points."""
     cha, pooled = b["gsw_cha_2016"]["union"]["U"], b["pooled"]["union"]["U"]
-    fails = cha > GATE_GAME or pooled > GATE_POOLED
-    return {"cha": cha, "pooled": pooled, "gate": {"game": GATE_GAME, "pooled": GATE_POOLED},
+    bkn = b["gsw_bkn_2015"]["union"]["U"] if "gsw_bkn_2015" in b else None
+    fails = cha > GATE_GAME or (bkn is not None and bkn > GATE_GAME) or pooled > GATE_POOLED   # every game (D183)
+    return {"cha": cha, "bkn": bkn, "pooled": pooled, "gate": {"game": GATE_GAME, "pooled": GATE_POOLED},
             "fails_gate": bool(fails),
             "reading": ("the presence route alone, at inference, does not clear D183's gate: D2 is answered from stored "
                         "files, no build is run, E1b stays stopped under D183, and the detection line has no lever left "

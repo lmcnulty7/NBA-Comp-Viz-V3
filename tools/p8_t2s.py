@@ -100,7 +100,7 @@ def cmd_run(args) -> dict:
     r = RB.roots()
     want = json.loads(TB.RECORD.read_text())
     out = {"what": "P8 T2-S: stage 0 of T2, the stored-record ceiling (docs/research/P8_t2.md section 10); report only",
-           "games": {}}
+           "git": git_head(), "games": {}}
     for g in GAMES:
         allowed(g)
         rec = json.loads((r["ref"] / "teambound" / f"{g}.json").read_text())
@@ -132,6 +132,16 @@ def cmd_run(args) -> dict:
     print(json.dumps({g: {k: v for k, v in x.items() if k != "strata"} for g, x in out["games"].items()} |
                      {"rule": out["rule"]}, indent=1))
     return out
+
+
+def git_head() -> dict:
+    """ml-review minor 4: the repository commit the run came from, and whether tools/ was clean."""
+    import subprocess
+    from tools.p8_common import REPO
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", "tools"], cwd=REPO, capture_output=True,
+                           text=True).stdout.strip()
+    return {"head": head, "tools_clean": not dirty}
 
 
 def main(argv=None) -> None:

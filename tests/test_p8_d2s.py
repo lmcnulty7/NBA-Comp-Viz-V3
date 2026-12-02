@@ -56,8 +56,12 @@ def test_scale_bound_and_rule():
     assert b["pooled"]["union"]["U"] == pytest.approx(-9 / 1100)
     r = D.rule(b)
     assert r["fails_gate"] and r["reading"].startswith("the presence route alone, at inference")
-    b2 = {"gsw_cha_2016": {"union": {"U": -0.011}}, "pooled": {"union": {"U": -0.021}}}
+    b2 = {"gsw_cha_2016": {"union": {"U": -0.011}}, "gsw_bkn_2015": {"union": {"U": -0.012}},
+          "pooled": {"union": {"U": -0.021}}}
     assert not D.rule(b2)["fails_gate"]
+    b4 = {"gsw_cha_2016": {"union": {"U": -0.011}}, "gsw_bkn_2015": {"union": {"U": -0.009}},
+          "pooled": {"union": {"U": -0.021}}}
+    assert D.rule(b4)["fails_gate"]                                     # every game, bkn too (D183)
     b3 = {"gsw_cha_2016": {"union": {"U": -0.011}}, "pooled": {"union": {"U": -0.019}}}
     assert D.rule(b3)["fails_gate"]
 
