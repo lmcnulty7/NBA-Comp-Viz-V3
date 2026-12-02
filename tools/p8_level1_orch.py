@@ -115,7 +115,9 @@ KEEP_RAISING = (KeyboardInterrupt, MemoryError, ProcedureStop, GeneratorExit)
 # OSError (seal v4.1, third review): these errnos, a missing executable and a path under the real DATA_ROOT are
 # procedure stops; any other OSError is recorded in the chain, and the same one recurring at the same step (across
 # resumes too) reads X1 (a).
-PROCEDURE_ERRNOS = (__import__("errno").ENOSPC, __import__("errno").EIO, __import__("errno").ENXIO)
+_E = __import__("errno")
+PROCEDURE_ERRNOS = (_E.ENOSPC, _E.EIO, _E.ENXIO, _E.EMFILE, _E.ENFILE, _E.ENOMEM, _E.EAGAIN, _E.ETIMEDOUT, _E.EBUSY)
+T_MARKER_STEPS = ("split", "sync", "direction", "mirror", "label")   # stage T's own done markers (p8_frozen.done_path)
 # Exits of the guard and the registries inside a step: a procedure stop, never an X1 error
 GUARD_MARKERS = ("broadcast CV test item", "spent held-out item", "is not a development game", "has no scorebug layout",
                  "is not a registered game", "not a stage", "registry", "12 frozen layouts")
@@ -129,13 +131,25 @@ REHEARSAL_F0_FILE = "reports/research/p8_level1_rehearsal_identity.json"
 REHEARSAL_F0_REUPLOAD = ("5ehjglPdY2g", "gsw_bkn_2015")
 
 
+def from_subprocess(e: BaseException) -> bool:
+    """True when the exception was raised while starting a subprocess (its traceback passes through subprocess.py)."""
+    tb = e.__traceback__
+    while tb is not None:
+        if Path(tb.tb_frame.f_code.co_filename).name == "subprocess.py":
+            return True
+        tb = tb.tb_next
+    return False
+
+
 def procedure_oserror(e: OSError) -> bool:
-    """ENOSPC, EIO, ENXIO, a missing executable (a FileNotFoundError naming a bare program) and any path under the real
-    DATA_ROOT are procedure stops; any other OSError is a game's (recorded, X1 on a repeat)."""
+    """The errnos of PROCEDURE_ERRNOS (space, I/O, device, file tables, memory, time-outs, busy), a missing program
+    (raised by subprocess for a program shutil.which cannot find) and any path under the real DATA_ROOT are procedure
+    stops; any other OSError is a game's (recorded; X1 only on a repeat in a later process)."""
+    import shutil
     if e.errno in PROCEDURE_ERRNOS:
         return True
     names = [str(x) for x in (e.filename, getattr(e, "filename2", None)) if x is not None]
-    if isinstance(e, FileNotFoundError) and names and os.sep not in names[0]:
+    if isinstance(e, FileNotFoundError) and names and from_subprocess(e) and shutil.which(names[0]) is None:
         return True
     root = _DATA_GUARD.get("root")
     return bool(root) and any(os.path.abspath(n).startswith(os.path.abspath(root) + os.sep) for n in names)
@@ -299,6 +313,7 @@ class Run:
         self.errlog = Path(log) if log else self.out.parent / "logs" / "level1_errors.log"
         self.hooks, self.dev_range = hooks, dev_range
         self.t0 = clock()
+        self.proc = f"{os.getpid()}-{time.time_ns()}"   # this process, for the OSError rule
         self.chain = Chain(self.out / "chain.jsonl", key["manifest_sha256"], resume,
                            on_append=(hooks.checkpoint if hooks else None))
         self.games = sorted(key["games"])
@@ -367,10 +382,12 @@ class Run:
         """-> ("ok", value) | ("stop", StageStop) | ("error", text). A non-kill error is logged to the sealed log and
         retried; when two in a row are the same (type and message) the step reads "not measured: error" (ruling X1
         (a), D230), else a third attempt runs and then X1 applies. A guard or registry exit is a procedure stop."""
-        errors = []
+        errors, oserr = [], None
         for _ in range(MAX_ATTEMPTS):
             try:
-                return "ok", fn()
+                v = fn()
+                self.chain.append({"kind": "ok", "where": where})   # resets the OSError count of this step
+                return "ok", v
             except StageStop as e:
                 return "stop", e
             except KEEP_RAISING:
@@ -381,12 +398,15 @@ class Run:
                     raise ProcedureStop(f"{WHO}: an environment error in {where} ({type(e).__name__}, errno "
                                         f"{e.errno}); resume after a fix") from None
                 sig = {"where": where, "type": type(e).__name__, "errno": e.errno, "message": str(e)}
-                self.chain.append({"kind": "oserror", **sig})
-                seen = sum(1 for r in self.chain.recs if r["body"].get("kind") == "oserror"
-                           and {k: r["body"].get(k) for k in sig} == sig)
+                self.chain.append({"kind": "oserror", **sig, "proc": self.proc})
+                if self.oserror_in_later_process(sig):
+                    return "error", (f"{where} raised the same {type(e).__name__} in a later process; "
+                                     "see the sealed log")
+                if oserr == sig:                  # failed its retry the same way: a resume clears process state
+                    raise ProcedureStop(f"{WHO}: {where} raised the same {type(e).__name__} twice in this process; "
+                                        "resume") from None
+                oserr = sig
                 errors.append((type(e).__name__, str(e)))
-                if seen >= 2:                     # the same OSError at the same step, across resumes included
-                    return "error", f"{where} raised the same {type(e).__name__} twice; see the sealed log"
             except BaseException as e:            # noqa: B036 (SystemExit from frozen steps included, on purpose)
                 if isinstance(e, SystemExit) and any(m in str(e) for m in GUARD_MARKERS):
                     self.log_error(where)
@@ -454,16 +474,29 @@ class Run:
         return {"stopped": False, "status": "scored", "record": name,
                 "sha256": self.record(name, {"windows": wins, "extras": extras}), "windows": len(wins)}
 
+    def oserror_in_later_process(self, sig: dict) -> bool:
+        """X1 for an OSError: the same signature was recorded at this step by an earlier process, with no "ok" of the
+        step since."""
+        procs = set()
+        for r in reversed(self.chain.recs):
+            b = r["body"]
+            if b.get("kind") == "ok" and b.get("where") == sig["where"]:
+                break
+            if b.get("kind") == "oserror" and {k: b.get(k) for k in sig} == sig:
+                procs.add(b.get("proc"))
+        return len(procs - {self.proc}) >= 1
+
     def check_files(self, game: str, stage: str, want: dict) -> None:
-        """The files a later stage reads still hash as at the stage's checkpoint. They were made durable (full fsync)
-        before that checkpoint hashed them, so a mismatch can only be corruption or tampering: a "corrupt" record is
-        written and every resume refuses this chain (a known way to lose the test, disclosed; seal v4.1)."""
-        now = self.pipe.files(self.tag[game], stage)
+        """Each file recorded at the stage's checkpoint must still exist and hash the same; a file created later is
+        never evidence. The recorded files were made durable (full fsync) before they were hashed, so a mismatch means
+        a recorded file changed after its checkpoint: a "corrupt" record is written and every resume refuses this chain
+        (a known way to lose the test, disclosed; seal v4.1)."""
+        now = self.pipe.hash_files(sorted(want))
         if now != want:
-            bad = sorted(k for k in set(now) | set(want) if now.get(k) != want.get(k))
+            bad = sorted(k for k in want if now.get(k) != want.get(k))
             self.chain.append({"kind": "corrupt", "stage": stage, "game": game, "files": len(bad)})
             raise ProcedureStop(f"{WHO}: {len(bad)} file(s) of {stage} changed after their durable checkpoint "
-                                "(corruption or tampering); this run cannot resume")
+                                "(corruption, tampering or a step rewriting it); this run cannot resume")
 
     def seal(self) -> None:
         """The seal check on every start, fresh or resumed; a failure is never checkpointed."""
@@ -1031,8 +1064,12 @@ class RealPipeline:
         if self.committed:                        # the rehearsal's F (0) and F (3) passed and are committed
             for rel in (REHEARSAL_F0_FILE, REHEARSAL_F3_FILE):
                 rp = REPO / rel
-                if not rp.is_file() or json.loads(rp.read_text()).get("passes") is not True:
+                rec = json.loads(rp.read_text()) if rp.is_file() else {}
+                if rec.get("passes") is not True:
                     problems.append(f"rehearsal record {Path(rel).name}")
+                elif M.record_commit_problems(rec.get("commit") or "", man.get("built_at_commit") or "",
+                                              REHEARSAL_RECORDS):
+                    problems.append(f"rehearsal record {Path(rel).name}: code changed since it ran")
         if (man.get("rulings") or {}) != RULINGS:
             problems.append("rulings")
         if not (man.get("constants") or {}).get("development_range"):
@@ -1066,7 +1103,9 @@ class RealPipeline:
                   *sorted((self.work / "multistart" / tag).glob("*.json")),
                   P["labels"] / f"{tag}_result.json", P["labels"] / f"{tag}_offsets.json",
                   *sorted((P["labels"] / tag).glob("*.jsonl")),
-                  *sorted((P["meta"] / "done").glob(f"*__{tag}*.json"))]
+                  *[q for step in T_MARKER_STEPS for q in (
+                      P["meta"] / "done" / f"{step}__{tag}.json",
+                      *sorted((P["meta"] / "done").glob(f"{step}__{tag}__{tag}_s[0-9][0-9].json")))]]
         else:
             ps = [*sorted((P["builds"] / "r23").glob(f"{w}_*")),
                   self.work / "truth_v2" / "dev" / f"{tag}.json",
@@ -1075,11 +1114,15 @@ class RealPipeline:
 
     def files(self, tag: str, stage: str, sync: bool = False) -> dict:
         """sha256 of the stage's files (stage_paths). With sync (at the checkpoint), each file and its folder are made
-        durable first (F_FULLFSYNC), so a later mismatch can only be corruption or tampering."""
+        durable first (F_FULLFSYNC), so a later mismatch means a recorded file changed after its checkpoint."""
         ps = self.stage_paths(tag, stage)
         if sync:
             sync_paths(ps)
         return {str(p.relative_to(self.work)): sha256_file(p) for p in ps}
+
+    def hash_files(self, rels: list) -> dict:
+        """sha256 of the given workspace files (None for a missing one)."""
+        return {r: (sha256_file(self.work / r) if (self.work / r).is_file() else None) for r in rels}
 
     def _done(self, step: str, tag: str, section=None, build=None, res=None) -> None:
         from tools import p8_frozen as F
@@ -1496,15 +1539,31 @@ def pool() -> dict:
     return {"games": list(REPLAY_GAMES), "rehearsal": "seal v4 section 6 F (2)", "arena": v}
 
 
-def rehearsal_record(result: Path) -> dict:
+REHEARSAL_RECORDS = (REHEARSAL_F0_FILE, REHEARSAL_F3_FILE, "reports/research/p8_level1_rehearsal_pool.json",
+                     *DEV_RANGE_SOURCES.values())
+
+
+def rehearsal_record(result: Path, chain: Path, ledger: Path, manifest: Path) -> dict:
     """Section 6 F (3)'s committed record: the rehearsal run's own verdict (rehearsal_verdict) from its result file,
-    with that file's sha256."""
+    tied to its run and code: the result's sha256 must be the rehearsal chain's released one and its ledger entry's
+    release, and the record keeps the rehearsal manifest's built_at_commit (the seal check compares it)."""
+    from tools.research_testset import read_chain
     b = Path(result).read_bytes()
-    summ = json.loads(b)["summary"]
-    rv = summ.get("rehearsal")
+    sha = sha256_bytes(b)
+    rel = [r["body"] for r in read_chain(chain) if r["body"].get("kind") == "released"]
+    if len(rel) != 1 or rel[0].get("result_sha256") != sha:
+        raise SystemExit(f"{WHO}: the result is not the rehearsal chain's released result")
+    entries = [e for e in json.loads(Path(ledger).read_text()) if e.get("experiment") == EXPERIMENT
+               and e.get("source") == LEVEL1]
+    if len(entries) != 1 or (entries[0].get("release") or {}).get("result_sha256") != sha:
+        raise SystemExit(f"{WHO}: the rehearsal ledger's release is not this result")
+    rv = json.loads(b)["summary"].get("rehearsal")
     if not rv:
         raise SystemExit(f"{WHO}: the result is not a rehearsal run's")
-    return {"rehearsal": "seal v4 section 6 F (3)", "result_sha256": sha256_bytes(b), "verdict": rv,
+    commit = json.loads(Path(manifest).read_text()).get("built_at_commit")
+    if not commit:
+        raise SystemExit(f"{WHO}: the rehearsal manifest names no commit")
+    return {"rehearsal": "seal v4 section 6 F (3)", "result_sha256": sha, "verdict": rv, "commit": commit,
             "passes": rv.get("passes") is True}
 
 
@@ -1515,6 +1574,10 @@ def identity_rehearsal(pairs: list) -> dict:
     local file, development tag)."""
     from tools import p8_level1_identity as L1I
     from tools.p8_common import dev_games, guard
+    from tools.p8_level1_manifest import git, tree_problems
+    if tree_problems():
+        raise SystemExit(f"{WHO}: F (0) runs on a clean tree, so its record names the code it ran")
+    head = git("rev-parse", "HEAD").strip()
     games = dev_games()
     rows = []
     for vid, path, tag in pairs:
@@ -1529,7 +1592,9 @@ def identity_rehearsal(pairs: list) -> dict:
         rows.append({"video": vid, "tag": tag, "true_game": g, "status": v.get("status"), "confirmed": v.get("game"),
                      "ok": v.get("status") == "confirmed" and v.get("game") == g, "moments": v["moments"],
                      "candidates": v["candidates"]})
-    return f0_verdict(rows, L1I.track_a_confirmed_videos())
+    out = f0_verdict(rows, L1I.track_a_confirmed_videos())
+    out["commit"] = head
+    return out
 
 
 def f0_verdict(rows: list, track_a: set) -> dict:
@@ -1562,7 +1627,8 @@ def make_scorer(root: Path, work: Path, manifest_path: Path, resume: bool, commi
             try:
                 pipe = RealPipeline(key, root, w, manifest_path, committed)   # holds paths only; reads nothing
                 run = Run(key, pipe, w / "level1", resume=resume, say=say, hooks=ledger_hooks())   # genesis first
-                if committed and not resume:      # then the machine-wide marker (a failed write is resumable)
+                # then the machine-wide marker; a resume writes it when absent (a failed first write is resumable)
+                if committed and (not resume or not STARTED_MARKER_PATH.exists()):
                     write_durable(STARTED_MARKER_PATH, json.dumps({"experiment": EXPERIMENT, "at": time.time(),
                                                                    "key_sha256": key["key_sha256"]}).encode())
                 run.dev_range = pipe.dev_range()
@@ -1580,6 +1646,7 @@ def main(argv=None) -> int:
     ap.add_argument("command", choices=("run", "resume", "finish", "replay", "pool", "key", "identity-rehearsal",
                                         "rehearsal-record"))
     ap.add_argument("--result", default=None, help="rehearsal-record: the rehearsal run's result.json")
+    ap.add_argument("--rehearsal-manifest", default=None, help="rehearsal-record: the rehearsal run's manifest")
     ap.add_argument("--pair", nargs=3, action="append", metavar=("VIDEO_ID", "PATH", "TAG"),
                     help="identity-rehearsal: a development video, its file and its development tag")
     ap.add_argument("--game", default="gsw_bkn_2015", help="replay: the development game")
@@ -1598,7 +1665,9 @@ def main(argv=None) -> int:
         print(json.dumps({k: out[k] for k in out if k != "arena"}, indent=1, default=str))
         return 0
     if a.command == "rehearsal-record":
-        out = rehearsal_record(Path(a.result))
+        w = Path(a.work) if a.work else default_work(Path(a.data_root))
+        out = rehearsal_record(Path(a.result) if a.result else w / "level1" / "result.json",
+                               w / "level1" / "chain.jsonl", Path(a.ledger), Path(a.rehearsal_manifest))
         (REPO / REHEARSAL_F3_FILE).write_text(json.dumps(out, indent=1, default=str) + "\n")
         print(json.dumps({"passes": out["passes"]}))
         return 0

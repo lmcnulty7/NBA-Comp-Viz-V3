@@ -104,6 +104,19 @@ def worktree_problems(built_at_commit: str) -> list:
     return worktree_verdict(REPO, main_checkout(), detached, ok, changed)
 
 
+def record_commit_problems(commit: str, sealed_commit: str, records: tuple) -> list:
+    """A rehearsal record's code is the sealed code: the sealed manifest's commit descends from the record's commit,
+    and every path changed between them is a rehearsal record or allowlisted."""
+    if not commit or not sealed_commit:
+        return ["no commit"]
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", commit, sealed_commit], cwd=REPO, capture_output=True)
+    if r.returncode != 0:
+        return ["the sealed commit does not descend from the record's"]
+    changed = git("diff", "--name-only", commit, sealed_commit).split()
+    bad = [p for p in changed if p not in records and not allowed(p)]
+    return [f"{len(bad)} path(s) changed outside the allowlist"] if bad else []
+
+
 def descends_from(commit: str) -> bool:
     """HEAD is the manifest's commit or descends from it."""
     if not commit:

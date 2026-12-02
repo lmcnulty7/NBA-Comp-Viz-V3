@@ -469,8 +469,9 @@ marked "the lead's decision".
   checkpoint hashes its files, each hashed file is made durable (F_FULLFSYNC on the file, then on its folder). That
   covers the frozen artifacts: section time maps, the layout, split and mirror records, the label builds' clips,
   sidecars, time maps and device records, the multipool seed runs and record, the truth and its labels, and the step
-  done markers; after the builds, the r23 builds, the check C record and the acceptance. A later mismatch can then
-  only be corruption or tampering. It writes a "corrupt" record, and every resume refuses that chain. **Disclosed: this
+  done markers; after the builds, the r23 builds, the check C record and the acceptance. A later mismatch then means
+  a recorded file changed after its checkpoint: corruption, tampering, or a later step rewriting it (corrected in the
+  fourth review below). It writes a "corrupt" record, and every resume refuses that chain. **Disclosed: this
   is a known way to lose the test.** Why: the redo let a changed outcome through under the old gate, carried the old
   cap time, and its review would have meant reading stage T values before the release.
 - 2026-12-01, the lead's decision: OSError is split in two.
@@ -493,3 +494,36 @@ marked "the lead's decision".
 - finish_released requires the ledger's chain head to be the released record or the record just before it.
 - A layout outside the 12 is a procedure stop (a guard marker), not an X1 error.
 - The identity rule's moment folder is synced after its rename.
+
+**Fourth review of the build (2026-12-01).** Changes from the fourth review of 84d03726. The lead decided the line
+marked "the lead's decision".
+- Blocker fixed: stage T's done markers are its own steps' only (split, sync, direction, mirror, label), named exactly
+  as tools.p8_frozen.done_path names them, with an exact tag boundary (lv1t1 never takes lv1t10's files). The rebuild
+  and score markers written later are no longer part of T's files.
+  - The file check compares only the files recorded at the checkpoint: each must still exist and hash the same. A
+    file created later is never evidence.
+  - An integration test drives RealPipeline's file bookkeeping through stage T, the builds and scoring on a scratch
+    workspace, with p8_frozen's real names and no model or video. A real run is not flagged.
+  - Wording corrected: a mismatch means a recorded file changed after its durable checkpoint, through corruption,
+    tampering, or a later step rewriting it. No frozen step is known to rewrite one; the rehearsal's whole path
+    (F (3)) runs the real steps and would show it. A mismatch still refuses every resume, as disclosed above.
+- 2026-12-01, the lead's decision, replacing the third review's in-process count:
+  - Within one process, an OSError that fails its retry with the same signature is a procedure stop, so a resume
+    clears process state (open files, memory).
+  - X1 (a) applies only when the same signature recurs at the same step in a later process, with no successful
+    completion of that step in between. A successful step writes an "ok" record, which resets the count.
+  - The procedure list gains EMFILE, ENFILE, ENOMEM, EAGAIN, ETIMEDOUT and EBUSY.
+  - A missing program is one that subprocess failed to start and shutil.which cannot find.
+- The F (3) record is tied to its run and its code. `rehearsal-record` checks the result's sha256 against the
+  rehearsal chain's released record and its ledger release, and stores the rehearsal manifest's built_at_commit.
+- The F (0) record stores the commit it ran at, on a clean tree.
+- For the committed run, the seal check requires each record's commit to be an ancestor of the sealed manifest's
+  commit, with every change between them a rehearsal record or an allowlisted path.
+- A resume writes the machine-wide started marker when it is absent.
+
+**Sealing runbook (fourth review).**
+- Under the sealed root, sportvu/ (the archives and the moments parsed from them) and contract/ (the contract
+  manifest and play-by-play copies, by `tools.p8_level1_manifest stage-contract`) are created as regular files, never
+  links.
+- The admitted game's video (11.22.2015 TOR at LAC) is copied into video/, not linked.
+- The seal check refuses any pinned file that is a link or resolves outside the root.
