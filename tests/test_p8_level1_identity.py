@@ -230,8 +230,10 @@ def test_compile_as_run_keeps_the_checked_reupload():
 def test_meetings_leave_out_the_reserved_game():
     contract = {HOU: {"status": "ok", "away": "CLE", "home": "HOU"},
                 "02.01.2016.HOU.at.CLE": {"status": "ok", "away": "HOU", "home": "CLE"}}
+    from analytics.eval import is_heldout_game
     assert L.is_reserved(HOU) and not L.is_reserved("02.01.2016.HOU.at.CLE")
-    assert L.meetings(["CLE", "HOU"], contract) == ["02.01.2016.HOU.at.CLE"]
+    assert not is_heldout_game(HOU)                                     # so only is_reserved keeps it out
+    assert L.meetings(["CLE", "HOU"], contract) == []                    # HOU at CLE is a spent-arena game too
 
 
 def test_the_committed_lists_meetings_hold_no_reserved_game():
