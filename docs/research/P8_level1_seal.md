@@ -1,7 +1,8 @@
-# P8 Level 1: what to seal and what to pre-register (DRAFT v3 for Lucien's sign-off, 2026-12-01; planning only)
+# P8 Level 1: what to seal and what to pre-register (DRAFT v4 for Lucien's sign-off, 2026-12-01; planning only)
 
-Version 3 supersedes v2 (164d778e) after the follow-up review ("not GO yet"; every finding accepted by the lead). v1
-was 4934a890.
+Version 4 supersedes v3 (c90a89a2) after the third review: E (crash mechanics) is corrected, the rehearsal runs through
+score_once, hou's rows are cited from the lead's reading, and section 10 holds the reviewer's final 9 questions. v3
+followed the second review; v2 is 164d778e and v1 is 4934a890.
 - Nothing here is sealed, hashed as a test set or scored; sealing and scoring are Lucien's decisions (D226).
 - No compute ran for this page. No candidate test file was opened or hashed, and no hou_cle_2016 data was read.
 - Facts come from named, committed records (names and metadata only for held-out and test games) and from the public
@@ -182,8 +183,9 @@ sync with B, the mirror vote, the fit, A and B. Otherwise the outcome is "Level 
 
 **Forecast, quoted rows only:**
 - GSW development: p50 1.580, p90 3.370, coverage 0.996 (D202).
-- hou_cle_2016, quoted only as a forecast: p50 1.556, p90 3.400 (reports/research/p8_rebaseline.json, per_game
-  hou_cle_2016__current, as the review read it; not opened for this page).
+- hou_cle_2016, quoted only as a forecast: p50 1.556 [1.500, 1.620], p90 3.400 [3.280, 3.525], coverage 0.9997
+  [0.9993, 1.0000]. This is from reports/research/p8_rebaseline.json, per_game hou_cle_2016__current, read by the lead
+  on 2026-12-01 (not opened by the author of this page).
 - The spent CLE arena with r23 and r23_cam builds (STATE_AND_EXTENSIONS.md section 2.2 lines 88 to 97, and line 217):
   - cle_nyk 2.25 / 5.46 ft (r23) and 2.17 / 5.49 (r23_cam), a FSO local broadcast (fso15_720);
   - cle_gsw 2.22 / 5.50 and 2.26 / 5.45, a TNT broadcast, with coverage 39.7 percent (below 0.50 for every build).
@@ -208,9 +210,13 @@ rows.
 - staged and resumable: seal check, T per game, the futility gate, builds per game with check C, then scoring;
 - a hashed checkpoint after each stage and game;
 - it prints progress only (stage names, game counts, pass or stop at the gate, elapsed lock time) until the end;
-- it opens the CV door only inside the scorer function it passes to score_once (tests/test_research_testset.py lines
-  383 to 386 and the AST rule after them), never elsewhere. The new sealed key's data root and pin check are a tools/
-  change with tests; files_sha256 stays wired to the PBP root for that source.
+- **The whole orchestrator runs inside score_once.** Stage T and the builds read S1's video, and the door to that
+  video may be opened only in tools/p8_fetch.py or inside the scorer function a module passes to score_once
+  (tests/test_research_testset.py, CV_DOORS and the AST rule). So the orchestrator is that scorer function: stage T,
+  the futility gate, the builds, check C and the scoring all run inside one score_once call.
+- score_once writes its "started" ledger entry before the scorer runs, so "started" is written before stage T.
+- The new sealed key's data root and pin check are a tools/ change with tests; files_sha256 stays wired to the PBP root
+  for that source.
 
 **Definitions:**
 - **A number seen:** any scorer row or any truth-acceptance value (A, B or C values, mapped seconds, mirror vote
@@ -218,21 +224,26 @@ rows.
 - **A procedure failure:** a crash, an out-of-memory stop, a power or machine loss, or a hung process. It is never a fit,
   acceptance or kill outcome.
 
-**E. A crash after score_once's "started" entry [Lucien chooses].**
-- Today a crash after score_once writes "started" uses up the score: the entry blocks any second call, and a test
-  asserts that. No test is weakened.
+**E. A crash anywhere in the run [Lucien chooses].**
+- "started" is written before stage T, and a "started" entry blocks any second score_once call (a test asserts it; no
+  test is weakened). So **a crash at any point in the 20 to 77 lock hours** uses up the test: in stage T, in a build or
+  in scoring.
+- This Mac has crashed under load before, and the lock exists for that reason.
 - The options are:
-  - (i) **resume_once,** a new reviewed door function. It continues a "started" entry only when the orchestrator's
-    checkpoint hash chain matches the sealed manifest and no output has been released. It comes with new tests, and the
-    old tests stay unchanged.
-  - (ii) **Accept that a crash after "started" loses the test.** That is the current rule.
-- Crashes before scoring (stages T and builds) resume from hashed checkpoints under either option, since score_once has
-  not been called.
+  - (i) **resume_once,** a new reviewed door function. It continues a "started" entry, across every stage (T, the
+    gate, builds, C and scoring), only when the orchestrator's hashed checkpoint chain matches the sealed manifest
+    and no output has been released. It comes with new tests, and the old tests stay unchanged.
+  - (ii) **Accept that a crash anywhere in the run loses the test.** That is the current rule.
+- v3 said that crashes before scoring could resume. That was wrong: under the door rule there is no "before scoring"
+  outside score_once.
 
 **Later use:** later experiments may score S1 again only with that reuse disclosed **[default, Lucien to confirm]**,
 each as its own ledger entry under D85's once-per-experiment rule.
 
-**F. The rehearsal (approved by the lead: 5 to 8 lock hours, 0 units):**
+**F. The rehearsal (approved by the lead: 5 to 8 lock hours, 0 units)** runs through score_once itself, with a temporary
+test set and ledger (score_once's testset_path and ledger_path arguments). It names the development re-upload as its
+one game, so it exercises the door, the "started" entry and, if Lucien chooses (i), resume_once (by a planned
+interruption and resume). No real test set or ledger is touched.
 1. **Exact replay first:** the orchestrator's scoring and aggregation on gsw_bkn_2015's stored D202 artifacts must
    reproduce D202's rows bit for bit. Any difference stops the rehearsal for a fix.
 2. **Pooling and coverage interval:** the new arena-pooled bootstrap and coverage interval run on bkn and cha's stored
@@ -313,17 +324,20 @@ games. Step 7 is skipped, since there is no development arena besides GSW (hou i
 game whose feed matches a frozen layout, "Level 1 met on S1" is close to unreachable. The most likely best result is
 per-arena rows for MIA and Staples under "Level 1 not shown on S1". Lucien may judge the 20 to 77 hours against that.
 
-## 10. Questions for Lucien at signing
+## 10. Questions for Lucien at signing (the reviewer's final 9)
 
 1. **The set:** S1 plus the identity pass's admitted games (at most 9 games), in a new sealed key.
-2. **Layouts:** exactly the 12 frozen clock_reader layouts, with the registry's hand and finder layouts excluded
+2. **Layouts:** exactly the 12 frozen clock_reader layouts, with the registry's hand-measured layouts and the finder's
+   proposal excluded [default].
+3. **D178's semantics and "mixed" arenas:** a B fail means unused; an A or C fail means apart, outside every verdict
+   and coverage; a game failing inside a passing arena leaves the pooled verdict standing and marks the arena "mixed"
    [default].
-3. **D178's semantics:** B fail means unused; A or C fail means apart, outside every verdict and coverage [default].
-4. **A game failing inside a passing arena:** the pooled verdict stands and the arena is marked "mixed" [default].
-5. **Level 2 exposure (G):** (i) print the missed rate and matched over in-frame beside the arenas, or (ii) hold them
+4. **Level 2 exposure (G):** (i) print the missed rate and matched over in-frame beside the arenas, or (ii) hold them
    back. The Level 2 file is hashed into the ledger either way.
-6. **A crash after "started" (E):** (i) a reviewed resume_once, or (ii) the crash loses the test.
-7. **Later reuse of S1:** only with disclosure, each a ledger entry [default].
-8. **The budget:** about 20 to 34 lock hours for S1, or up to about 77 with the enlargement, against the forecast in
-   section 9.
+5. **A crash anywhere in the run (E):** (i) a reviewed resume_once covering every stage, or (ii) the test is lost.
+6. **S1's play-by-play: resolved.** The identity pass reads no S1 game's play-by-play: S1 games are left out of its
+   meetings (36085ede), by the lead's decision.
+7. **Later reuse of S1:** only with disclosure, each its own ledger entry [default].
+8. **The budget:** about 20 to 34 lock hours for S1, or up to about 77 with the enlargement, against section 9's
+   forecast that Toronto likely gives no truth.
 9. **The manifest** of section 7, including the new decision code, signed as hashed at sealing.
