@@ -54,6 +54,12 @@ source of uncut modern broadcasts, reopened only if one appears.
 
 Ranked by expected information per unit of cost; the lead re-ranks it each iteration.
 
+0. Level 1 sealed test (D226 to D229, current top item). Seal v4 signed (D229): 5 games in 3 arenas (MIA 2, TOR 1,
+   Staples 2; the identity pass admitted 1 of 25, D228), the 12 frozen layouts only, a futility gate at 2 arenas, the
+   missed rate and matched share printed beside the arenas, and a resume_once door. Next: build the orchestrator,
+   decision code and resume_once with tests (r-p8-l1orch), independent review, the rehearsal on the development
+   re-upload, then seal and run once (25 to 42 lock hours, 0 units). Expected: rows for MIA and Staples under
+   "Level 1 not shown on S1", since Toronto's TSN feed has no frozen layout.
 1. Level 2 map (D202 to D207), development standard rows on cha and bkn: missed 0.214 = own box 2.5 to 5 ft off
    (0.114) + no box left near a close neighbour (0.041) + no box within 5 ft (0.044 + 0.014); ghosts 0.121; team 0.834
    (oracle label fixes reach 0.947 and 0.942 on the two games, D214; no arm licensed yet: tracking is fragile, colour
@@ -71,7 +77,7 @@ Ranked by expected information per unit of cost; the lead re-ranks it each itera
    placement and near-camera bias are closed as measured limits (D222), and ghosts too after G1's breakdown (D224). Open on
    paper: the team line and the detection line, but neither has a lever left from current sources (D225): the held
    teacher at inference does not clear D183's gate, and denser crops cannot reach the team bar. Next direction is
-   Lucien's call (Level 3 GPU work, Level 1 footage, or a new design for the team line). A detector recall arm stays paused under D183 until a
+   Lucien's call; he turned the loop to Level 1 (D226), see item 0. A detector recall arm stays paused under D183 until a
    new label source reaches the C1 misses.
 2. Deferred: the gsw_ind_2016 CPU rebuild (D200); the tracker-fix question on a real pool (D198, decides only the
    reported baseline under D193).
@@ -212,6 +218,11 @@ method) if a new full-game collection appears.
 - Test a statistic's power on synthetic data before the run. The IQR of per-window offsets could not see errors in a quarter of windows by construction; a zero-noise test caught it before any data, and the share of off windows replaced it (D212).
 - Reproduce the build's read path before judging alignment. D208's strict tie rule dropped 32 of 120 windows; the later build-path replay (posefoot stage A) and a stored-file check showed 13 of the 32, and 2 to 4 kept windows, were misread where the build seeks, while 19 were aligned windows the rule dropped on ties (recallcause supplement design). Both the read and the rule mattered: put the burden of proof on misalignment with a margin, and copy the build's reads.
 - A pre-tracker screen on miss frames does not predict the build (D209): the NMS arm passed its screen and was inconclusive through the tracker, with misses falling more than the mechanism could explain.
+- Time a per-item job on the real path before setting its cap. The identity pass ran about 7 minutes a video against
+  the 2 to 4 projected from Track A, and stopped at its cap after 24 of 25 with no record; a reviewed resume finished it
+  (D228). A cap written as 1.5 times a projection needs a measured projection, or the code needs resume from the start.
+- Messages to a busy teammate can cross its actions. Two lead instructions arrived after the step they meant to change
+  (D228); say which head or state an instruction applies to, and expect the teammate to report which one it acted on.
 - Chain the steps, do not wait for a wake-up. A teammate waiting on a completion notice left the Mac idle 20 minutes
   twice in a day; one background script for the whole sequence, plus a lead-side watcher on the lock, removed it.
 
